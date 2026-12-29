@@ -200,6 +200,13 @@ const server=http.createServer(async(req,res)=>{
   if(req.headers['x-studio-token']!==token)return json(res,403,{error:'无效会话'});
   if(p==='/api/version')return json(res,200,{version:VERSION});
   if(p==='/api/status')return json(res,200,status());
+  if(p==='/api/providers/test'&&req.method==='POST'){
+   if(running.size)return json(res,409,{error:'请等待当前任务结束'});
+   const b=await body(req),a=String(b.name||'');if(!known(a)||!providers.all.get(a).enabled)return json(res,400,{error:'服务未启用'});
+   const id=crypto.randomUUID(),workspace=path.join(data,'connection-tests',id),sandbox=path.join(workspace,'review');fs.mkdirSync(workspace,{recursive:true});
+   running.set(id,{cancelled:false,children:new Set()});
+   try{const answer=await invoke({id,workspace,sandbox},a,'Connection test. Reply only OK. Do not use tools, read files, or perform any action.',false);return json(res,200,{ok:true,reply:clip(answer,500)})}catch(e){return json(res,400,{error:e.message})}finally{running.delete(id);fs.rmSync(workspace,{recursive:true,force:true})}
+  }
   if(p==='/api/providers'&&req.method==='GET')return json(res,200,providers.list());
   if(p==='/api/providers'&&req.method==='POST'){if(running.size)return json(res,409,{error:'请等待任务结束'});try{return json(res,200,providers.update(await body(req)))}catch(e){return json(res,400,{error:e.message})}}
   if(p==='/api/tasks'&&req.method==='GET')return json(res,200,[...tasks.values()].reverse());

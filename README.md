@@ -17,7 +17,7 @@ A local-first workspace for coordinating multiple independent AI providers, from
 
 Once a DMG is available in Releases, download the build for your Mac architecture, open it, drag the app into Applications, and launch it. Builds are initially unsigned/unnotarized; macOS may warn or block them. Do not disable system security. A signed/notarized installer will require a maintainer's Apple signing credentials.
 
-Open **AI 服务管理** (AI Service Management). Enable the tools you need, install or update supported CLI packages, and complete each provider's login flow in the embedded console or official browser. Existing compatible CLI installations can be reused. Muse currently uses its official installation instructions, then the in-app login console. A configured endpoint or installed CLI is not proof of authentication; test with a small solo task. Your subscriptions, API usage and charges are separate.
+Open **AI 服务管理** (AI Service Management). Enable the tools you need, install or update supported CLI packages, and complete each provider's login flow in the embedded console or official browser. Existing compatible CLI installations can be reused. Muse uses its official macOS installer through the same embedded console. A configured endpoint or installed CLI is not proof of authentication; use the explicit Test Connection button (one real minimal model request) or a small solo task. Your subscriptions, API usage and charges are separate.
 
 ## Run from source
 

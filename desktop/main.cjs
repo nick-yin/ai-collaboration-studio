@@ -40,11 +40,12 @@ if(!app.requestSingleInstanceLock())app.quit();else app.whenReady().then(async()
  handle('studio:releases',()=>shell.openExternal(releases));
  handle('studio:term-start',async(name,kind)=>{
   if(!docs[name]||!['install','login'].includes(kind))throw Error('Unsupported setup action');
-  if(kind==='install'&&!packages[name]){await shell.openExternal(docs[name]);win.webContents.send('studio:term-data','\r\n请使用 Muse 官方说明安装，然后返回点击登录。\r\n');return}
-  const approved=await dialog.showMessageBox(win,{type:'question',buttons:['继续','取消'],defaultId:1,cancelId:1,message:kind==='install'?'从官方 npm 软件包安装/更新 '+name+'？':'启动 '+name+' 官方登录流程？',detail:'工具将使用本机账户权限。请只在官方授权页面登录。'});if(approved.response!==0)return;
+  if(kind==='install'&&name==='muse'&&process.platform==='win32'){await shell.openExternal(docs[name]);win.webContents.send('studio:term-data','\r\nWindows 请参照 Muse 官方安装说明。\r\n');return}
+  const approved=await dialog.showMessageBox(win,{type:'question',buttons:['继续','取消'],defaultId:1,cancelId:1,message:kind==='install'?'通过官方安装方式安装/更新 '+name+'？':'启动 '+name+' 官方登录流程？',detail:'工具将使用本机账户权限。请只在官方授权页面登录。'});if(approved.response!==0)return;
   stop();const cwd=path.join(data,'setup');fs.mkdirSync(cwd,{recursive:true});
   let cmd,args,env={...process.env,TERM:'xterm-256color'};
-  if(kind==='install'){cmd=process.execPath;args=[runtime.npm,'install','--global','--prefix',runtime.prefix,packages[name]];env.ELECTRON_RUN_AS_NODE='1'}
+  if(kind==='install'&&name==='muse'){cmd='/bin/bash';args=['-c','set -o pipefail; /usr/bin/curl -fsSL --proto =https https://dev.meta.ai/install.sh | /bin/bash']}
+  else if(kind==='install'){cmd=process.execPath;args=[runtime.npm,'install','--global','--prefix',runtime.prefix,packages[name]];env.ELECTRON_RUN_AS_NODE='1'}
   else{cmd=name;args=name==='codex'?['login']:[]}
   if(process.platform==='win32'&&kind==='login'){throw Error('Windows CLI 登录需要验证后再启用，请参照官方说明。')}
   try{term=pty.spawn(cmd,args,{name:'xterm-256color',cols:100,rows:19,cwd,env});const active=term;active.onData(x=>{if(term===active&&!win.isDestroyed())win.webContents.send('studio:term-data',x)});active.onExit(({exitCode})=>{if(term===active){term=null;if(!win.isDestroyed())win.webContents.send('studio:term-data','\r\n进程退出 ('+exitCode+')。请刷新连接。\r\n')}})}catch(e){throw Error('无法启动：'+e.message)}

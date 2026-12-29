@@ -4,6 +4,9 @@ on:
   push:
     branches: ['main']
     tags: ['v*']
+concurrency:
+  group: desktop-build-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -43,7 +46,7 @@ jobs:
           path: packages
       - run: |
           tag="$GITHUB_REF_NAME"
-          if [ "$tag" = main ]; then tag=v5.0.0-beta.1; fi
+          if [ "$tag" = main ]; then tag=v5.0.0-beta.2; fi
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Release already exists"; exit 0; fi
           gh release create "$tag" packages/*/*.dmg --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes --prerelease
         env:
