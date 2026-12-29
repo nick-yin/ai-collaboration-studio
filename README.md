@@ -1,2 +1,50 @@
-# ai-collaboration-studio
-Local multi-provider AI collaboration workspace for independent work, discussion, review and task execution.
+# AI Collaboration Studio
+
+A local-first workspace for coordinating multiple independent AI providers, from requirements and debate to approved implementation and review. **V5.0 is an experimental desktop beta, not yet a signed public installer.**
+
+[中文说明](README.zh-CN.md) · [Releases](https://github.com/nick-yin/ai-collaboration-studio/releases)
+
+## What it does
+
+- Choose a solo agent or a team of 2–8 configured agents, pick a lead, and assign roles.
+- Four execution modes: solo, lightweight, standard, deep. For a team of N members, approximate baseline calls are N+1, 5N+1, and 7N+1; solo uses 1–2. Actual provider usage may be higher.
+- Let members analyze independently, critique real replies, ask user questions, wait for approval and collaborate on actual files. Invite additional members for review without changing the approved execution team.
+- Share attachments, rename tasks, see run status and preview or download real outputs.
+- Built-in CLI adapters: Codex, Claude Code, Muse Code, optional Gemini CLI. Their versions, account permissions, media tools and sandbox behavior depend on the installed vendor tools. Custom CLI adapters use an executable and JSON argument array containing `{prompt}`.
+- Add OpenAI-compatible text endpoints (e.g. DeepSeek or Ollama, using the provider's own URL and model ID). Text endpoints save responses as Markdown during implementation; they cannot access binary attachments, operate the computer, execute code or generate media through this adapter.
+
+## Install (desktop beta)
+
+Once a DMG is available in Releases, download the build for your Mac architecture, open it, drag the app into Applications, and launch it. Builds are initially unsigned/unnotarized; macOS may warn or block them. Do not disable system security. A signed/notarized installer will require a maintainer's Apple signing credentials.
+
+Open **AI 服务管理** (AI Service Management). Enable the tools you need, install or update supported CLI packages, and complete each provider's login flow in the embedded console or official browser. Existing compatible CLI installations can be reused. Muse currently uses its official installation instructions, then the in-app login console. A configured endpoint or installed CLI is not proof of authentication; test with a small solo task. Your subscriptions, API usage and charges are separate.
+
+## Run from source
+
+Development only, Node.js 22.12+ and npm (Node 24 recommended). On Mac:
+```sh
+npm ci
+npx install-electron
+npm start
+```
+To build:
+```sh
+npm run dist:mac
+```
+The supplied GitHub Actions workflow builds unsigned macOS installers. Windows/Linux build targets are present but unsupported/unverified in this beta. Native terminal dependency may require platform build tools. The interface is currently Chinese; English documentation is provided.
+
+Browser-only compatibility mode (Node 20+): double-click `Start Studio.command` on macOS or run `node server.mjs` and open http://127.0.0.1:8765. Browser mode needs locally installed CLIs and cannot launch the embedded setup console.
+
+## Migration, security and privacy
+
+Stop the old V4 server; back up its `data/` folder. In the desktop service manager use “导入 V4 任务数据” to choose the original **data directory**. No old data is overwritten; duplicate task IDs are rejected. The app copies task records and workspaces, then restarts. Browser-only upgrade can retain the old data folder.
+
+The app has a loopback-only service, per-session token, isolated Electron renderer, local task storage and no central model proxy. The CLI's own sandbox and tools determine permissions; media approval is prompt guidance, not a guaranteed technical boundary. Custom executable adapters are trusted local code, not sandboxed by Studio. Only configure trusted providers and never put credentials in attachments. API keys are stored locally (OS encryption when available in the desktop app; otherwise file permissions only), never returned from the settings endpoint or committed to Git. CLI credentials remain controlled by the vendor CLI. No provider API key is included with the app.
+
+Review what you share with each model; task text and discussion context are sent to selected providers. A snapshot copy is available to CLI reviewers, while API reviewers only receive text and file-list metadata. Do not grant blanket permissions, publish from a task, or point tools at sensitive directories. On a multi-user machine, use separate OS accounts. This beta has not been independently security-audited.
+
+## Development and status
+
+`npm test` tests the actual HTTP orchestration against a mocked local API with selected participants, approval, solo mode, secret redaction, and renaming. Vendor accounts, GUI flows, production media generation and macOS packaging require real-device validation. The installer workflow is intentionally a prerelease until tested.
+
+MIT license. AI brand names identify compatibility targets; this is an independent project, not an official product of those vendors.
