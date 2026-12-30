@@ -20,12 +20,7 @@ function prepareRuntime(){
  }else process.env.PATH=[prefix,process.env.PATH].join(path.delimiter);
  return {prefix,npm,bin}
 }
-function copyOldData(src){
- const files=fs.readdirSync(src,{withFileTypes:true}).filter(f=>f.isFile()&&/^[a-f0-9-]+\.json$/.test(f.name));
- if(!files.length)throw Error(tr('未找到旧任务记录，请选择 V4 的 data 文件夹。'));
- for(const f of files){const obj=JSON.parse(fs.readFileSync(path.join(src,f.name),'utf8'));if(obj.id!==f.name.slice(0,-5)||!/^[-a-f0-9]+$/.test(obj.id))throw Error(tr('任务 ID 无效'));if(fs.existsSync(path.join(data,f.name)))throw Error(tr('已有同名任务，请先备份，避免覆盖。'))}
- for(const f of files){const id=f.name.slice(0,-5);for(const kind of ['workspaces','discussion']){const from=path.join(src,kind,id),to=path.join(data,kind,id);if(fs.existsSync(from)){if(fs.lstatSync(from).isSymbolicLink())throw Error(tr('不支持符号链接'));fs.cpSync(from,to,{recursive:true,errorOnExist:true,force:false,filter:p=>!fs.lstatSync(p).isSymbolicLink()})}}fs.copyFileSync(path.join(src,f.name),path.join(data,f.name),fs.constants.COPYFILE_EXCL)}
-}
+
 if(!app.requestSingleInstanceLock())app.quit();else app.whenReady().then(async()=>{
  data=path.join(app.getPath('userData'),'data');fs.mkdirSync(data,{recursive:true});
  const runtime=prepareRuntime();process.env.STUDIO_DATA=data;process.env.PORT='0';process.env.STUDIO_DESKTOP='1';
@@ -52,7 +47,7 @@ if(!app.requestSingleInstanceLock())app.quit();else app.whenReady().then(async()
   try{term=pty.spawn(cmd,args,{name:'xterm-256color',cols:100,rows:19,cwd,env});const active=term;active.onData(x=>{if(term===active&&!win.isDestroyed())win.webContents.send('studio:term-data',x)});active.onExit(({exitCode})=>{if(term===active){term=null;if(!win.isDestroyed()){win.webContents.send('studio:term-data',tr('\r\n进程退出 (')+exitCode+tr(')。请刷新连接。\r\n'));win.webContents.send('studio:term-exit',{preset:name,kind,exitCode})}}});return true}catch(e){throw Error(tr('无法启动：')+e.message)}
  });
  handle('studio:term-input',x=>{if(typeof x==='string'&&x.length<65536)term?.write(x)});handle('studio:term-stop',stop);
- handle('studio:import',async()=>{if(backend.isBusy())throw Error(tr('请先结束当前任务'));const r=await dialog.showOpenDialog(win,{properties:['openDirectory'],title:tr('选择旧版 data 文件夹')});if(r.canceled)return;copyOldData(r.filePaths[0]);await dialog.showMessageBox(win,{message:tr('任务已复制。应用将重启。')});app.relaunch();app.quit()});
+ handle('studio:import',async()=>{if(backend.isBusy())throw Error(tr('请先结束当前任务'));const r=await dialog.showOpenDialog(win,{properties:['openDirectory'],title:tr('选择旧版 data 文件夹')});if(r.canceled)return;const confirm=await dialog.showMessageBox(win,{type:'warning',buttons:[tr('取消'),tr('已退出旧版，继续导入')],defaultId:0,cancelId:0,message:tr('请先完全退出旧版本 Studio，再导入。旧版本可能仍在写入数据。'),detail:'The source folder will not be modified, and existing task IDs will not be overwritten.'});if(confirm.response!==1)return;const migration=await import(pathToFileURL(path.join(app.getAppPath(),'migration.mjs')).href);const migrated=migration.migrateTasks(r.filePaths[0],data);await dialog.showMessageBox(win,{message:tr('任务已复制。应用将重启。'),detail:'Imported '+migrated.tasks+' tasks. Backup: '+migrated.backup});app.relaunch();app.quit()});
  await win.loadURL(origin);
 }).catch(e=>{dialog.showErrorBox('Startup failed',e.message);app.quit()});
 app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus()}});
