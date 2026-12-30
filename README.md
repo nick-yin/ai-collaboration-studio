@@ -1,6 +1,6 @@
 # AI Collaboration Studio
 
-A local-first workspace for coordinating multiple independent AI providers, from requirements and debate to approved implementation and review. **Version 1.0.1 — ad-hoc signed desktop release candidate; real-device validation is still required.**
+A local-first workspace for coordinating multiple independent AI providers, from requirements and debate to approved implementation and review. **Version 1.0.2 — ad-hoc signed desktop release candidate; real-device validation is still required.**
 
 [中文说明](README.zh-CN.md) · [Releases](https://github.com/nick-yin/ai-collaboration-studio/releases)
 
@@ -15,9 +15,9 @@ A local-first workspace for coordinating multiple independent AI providers, from
 
 ## Install (desktop beta)
 
-Once a DMG is available in Releases, download the build for your Mac architecture, open it, drag the app into Applications, and launch it. Version 1.0.1 uses an ad-hoc integrity signature verified during CI; it is not Developer ID-signed or notarized. macOS may still block a download. Do not disable system security. If macOS reports damage, do not run that copy; report it. A trusted public installer requires a Developer ID certificate and notarization.
+Once a DMG is available in Releases, download the build for your Mac architecture, open it, drag the app into Applications, and launch it. Version 1.0.2 uses an ad-hoc integrity signature verified during CI; it is not Developer ID-signed or notarized. macOS may still block a download. Do not disable system security. If macOS reports damage, do not run that copy; report it. A trusted public installer requires a Developer ID certificate and notarization.
 
-Open **AI services**. Enable the tools you need, install or update supported CLI packages, and complete each provider's login flow in the embedded console or official browser. Existing compatible CLI installations can be reused. Muse uses its official macOS installer through the same embedded console. A configured endpoint or installed CLI is not proof of authentication; use the explicit Test Connection button (one real minimal model request) or a small solo task. Your subscriptions, API usage and charges are separate.
+Open **AI services** and select **Connect account**. The app installs a supported CLI if needed, then starts the official login flow in the embedded console or official browser. Advanced API and custom CLI configuration is collapsed by default. Kimi Code is included as an optional account-based adapter. Existing compatible CLI installations can be reused. Muse uses its official macOS installer through the same embedded console. A configured endpoint or installed CLI is not proof of authentication; use the explicit Test Connection button (one real minimal model request) or a small solo task. Your subscriptions, API usage and charges are separate.
 
 ## Run from source
 

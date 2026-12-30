@@ -4,8 +4,8 @@ const {pathToFileURL}=require('node:url');
 const pty=require('node-pty');
 let win,term,origin,backend,data;
 const tr=s=>backend?.tr(s)??s;
-const docs={codex:'https://developers.openai.com/codex/cli/',claude:'https://code.claude.com/docs/en/quickstart',muse:'https://dev.meta.ai/docs/muse-code',gemini:'https://geminicli.com/docs/'};
-const packages={codex:'@openai/codex',claude:'@anthropic-ai/claude-code',gemini:'@google/gemini-cli'};
+const docs={codex:'https://developers.openai.com/codex/cli/',claude:'https://code.claude.com/docs/en/quickstart',muse:'https://dev.meta.ai/docs/muse-code',gemini:'https://geminicli.com/docs/',kimi:'https://www.kimi.com/code'};
+const packages={codex:'@openai/codex',claude:'@anthropic-ai/claude-code',gemini:'@google/gemini-cli',kimi:'@moonshot-ai/kimi-code'};
 const releases='https://github.com/nick-yin/ai-collaboration-studio/releases';
 function trusted(e){if(!win||e.sender!==win.webContents||e.senderFrame!==win.webContents.mainFrame||new URL(e.senderFrame.url).origin!==origin)throw Error('Untrusted sender')}
 function handle(name,fn){ipcMain.handle(name,(e,...args)=>{trusted(e);return fn(...args)})}
@@ -42,14 +42,14 @@ if(!app.requestSingleInstanceLock())app.quit();else app.whenReady().then(async()
  handle('studio:term-start',async(name,kind)=>{
   if(!docs[name]||!['install','login'].includes(kind))throw Error('Unsupported setup action');
   if(kind==='install'&&name==='muse'&&process.platform==='win32'){await shell.openExternal(docs[name]);win.webContents.send('studio:term-data',tr('\r\nWindows 请参照 Muse 官方安装说明。\r\n'));return}
-  const approved=await dialog.showMessageBox(win,{type:'question',buttons:[tr('继续'),tr('取消')],defaultId:1,cancelId:1,message:kind==='install'?tr('通过官方安装方式安装/更新 ')+name+'？':tr('启动 ')+name+tr(' 官方登录流程？'),detail:tr('工具将使用本机账户权限。请只在官方授权页面登录。')});if(approved.response!==0)return;
+  const approved=await dialog.showMessageBox(win,{type:'question',buttons:[tr('继续'),tr('取消')],defaultId:1,cancelId:1,message:kind==='install'?tr('通过官方安装方式安装/更新 ')+name+'？':tr('启动 ')+name+tr(' 官方登录流程？'),detail:tr('工具将使用本机账户权限。请只在官方授权页面登录。')});if(approved.response!==0)return false;
   stop();const cwd=path.join(data,'setup');fs.mkdirSync(cwd,{recursive:true});
   let cmd,args,env={...process.env,TERM:'xterm-256color'};
   if(kind==='install'&&name==='muse'){cmd='/bin/bash';args=['-c','set -o pipefail; /usr/bin/curl -fsSL --proto =https https://dev.meta.ai/install.sh | /bin/bash']}
   else if(kind==='install'){cmd=process.execPath;args=[runtime.npm,'install','--global','--prefix',runtime.prefix,packages[name]];env.ELECTRON_RUN_AS_NODE='1'}
-  else{cmd=name;args=name==='codex'?['login']:[]}
+  else{cmd=name;args=['codex','kimi'].includes(name)?['login']:[]}
   if(process.platform==='win32'&&kind==='login'){throw Error(tr('Windows CLI 登录需要验证后再启用，请参照官方说明。'))}
-  try{term=pty.spawn(cmd,args,{name:'xterm-256color',cols:100,rows:19,cwd,env});const active=term;active.onData(x=>{if(term===active&&!win.isDestroyed())win.webContents.send('studio:term-data',x)});active.onExit(({exitCode})=>{if(term===active){term=null;if(!win.isDestroyed())win.webContents.send('studio:term-data',tr('\r\n进程退出 (')+exitCode+tr(')。请刷新连接。\r\n'))}})}catch(e){throw Error(tr('无法启动：')+e.message)}
+  try{term=pty.spawn(cmd,args,{name:'xterm-256color',cols:100,rows:19,cwd,env});const active=term;active.onData(x=>{if(term===active&&!win.isDestroyed())win.webContents.send('studio:term-data',x)});active.onExit(({exitCode})=>{if(term===active){term=null;if(!win.isDestroyed()){win.webContents.send('studio:term-data',tr('\r\n进程退出 (')+exitCode+tr(')。请刷新连接。\r\n'));win.webContents.send('studio:term-exit',{preset:name,kind,exitCode})}}});return true}catch(e){throw Error(tr('无法启动：')+e.message)}
  });
  handle('studio:term-input',x=>{if(typeof x==='string'&&x.length<65536)term?.write(x)});handle('studio:term-stop',stop);
  handle('studio:import',async()=>{if(backend.isBusy())throw Error(tr('请先结束当前任务'));const r=await dialog.showOpenDialog(win,{properties:['openDirectory'],title:tr('选择旧版 data 文件夹')});if(r.canceled)return;copyOldData(r.filePaths[0]);await dialog.showMessageBox(win,{message:tr('任务已复制。应用将重启。')});app.relaunch();app.quit()});

@@ -5,7 +5,8 @@ export const defaults=[
  {name:'Codex',kind:'cli',preset:'codex',command:'codex',role:'项目统筹、信息架构与实施',media:['image'],enabled:true,docs:'https://developers.openai.com/codex/cli/'},
  {name:'Claude',kind:'cli',preset:'claude',command:'claude',role:'需求、逻辑与质量审查',media:[],enabled:true,docs:'https://code.claude.com/docs/en/quickstart'},
  {name:'Muse',kind:'cli',preset:'muse',command:'muse',role:'替代方案、技术与媒体制作',media:['image','video','model'],enabled:true,docs:'https://dev.meta.ai/docs/muse-code'},
- {name:'Gemini',kind:'cli',preset:'gemini',command:'gemini',role:'研究与实施',media:[],enabled:false,docs:'https://geminicli.com/docs/'}
+ {name:'Gemini',kind:'cli',preset:'gemini',command:'gemini',role:'研究与实施',media:[],enabled:false,docs:'https://geminicli.com/docs/'},
+ {name:'Kimi Code',kind:'cli',preset:'kimi',command:'kimi',role:'独立分析及交付',media:[],enabled:false,docs:'https://www.kimi.com/code'}
 ];
 export function registry(data){
  const file=path.join(data,'providers.json');let custom=[];
@@ -33,7 +34,7 @@ export function registry(data){
   }
   all.set(name,x);persist();return list()
  }
- function status(names=[...all.keys()]){return names.map(name=>{const x=all.get(name);if(!x)return {agent:name,installed:false};if(x.kind==='api')return {...list().find(y=>y.name===name),agent:name,installed:x.enabled,version:'API configured; not authenticated'};const p=spawnSync(x.command,['--version'],{encoding:'utf8',timeout:2500,windowsHide:true});return {...list().find(y=>y.name===name),agent:name,installed:x.enabled&&!p.error&&p.status===0,version:String(p.stdout||p.stderr||'').trim().slice(0,160)}})}
+ function status(names=[...all.keys()]){return names.map(name=>{const x=all.get(name);if(!x)return {agent:name,installed:false};if(x.kind==='api')return {...list().find(y=>y.name===name),agent:name,installed:x.enabled,version:'API configured; not authenticated'};const p=spawnSync(x.command,['--version'],{encoding:'utf8',timeout:2500,windowsHide:true});return {...list().find(y=>y.name===name),agent:name,detected:!p.error&&p.status===0,installed:x.enabled&&!p.error&&p.status===0,version:String(p.stdout||p.stderr||'').trim().slice(0,160)}})}
  return {all,list,update,status}
 }
 export function cliArgs(p,prompt,write){
@@ -41,6 +42,7 @@ export function cliArgs(p,prompt,write){
  case 'codex':return ['exec','--skip-git-repo-check','--sandbox',write?'workspace-write':'read-only','--color','never',prompt];
  case 'claude':return ['-p','--output-format','text','--permission-mode',write?'acceptEdits':'plan','--permission-prompts','none',prompt];
  case 'muse':return ['exec','--max-model-steps','20','--approval-mode','on-request','--approval-judge','off',prompt];
+ case 'kimi':return write?['-p',prompt]:['--plan','-p',prompt];
  case 'gemini':return ['--prompt',prompt,'--approval-mode',write?'auto_edit':'plan'];
  default:return p.args.map(a=>a.replaceAll('{prompt}',()=>prompt).replaceAll('{mode}',write?'write':'read-only'));
  }
