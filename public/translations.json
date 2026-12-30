@@ -351,5 +351,13 @@
   "\r\nWindows 请参照 Muse 官方安装说明。\r\n": "\r\nOn Windows, see the official Muse setup guide.\r\n",
   "\r\n进程退出 (": "\r\nProcess exited (",
   ")。请刷新连接。": "). Refresh connections.\r\n",
-  ")。请刷新连接。\r\n": ") . Refresh connections.\r\n"
+  ")。请刷新连接。\r\n": ") . Refresh connections.\r\n",
+  "连接账户": "Connect account",
+  "重新登录": "Sign in again",
+  "连接已验证": "Connection verified",
+  "未启用": "Not enabled",
+  "等待验证": "Awaiting verification",
+  "未连接": "Not connected",
+  "更多": "More",
+  "登录流程已结束，请测试连接。": "Sign-in process ended. Please test the connection."
 }
