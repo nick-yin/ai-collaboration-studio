@@ -4,6 +4,30 @@ A local-first workspace for coordinating multiple independent AI providers, from
 
 [Download local preview (ZIP)](https://github.com/nick-yin/ai-collaboration-studio/archive/refs/heads/main.zip) · [中文说明](README.zh-CN.md)
 
+## Quick start (macOS local preview)
+
+**[Download local preview (ZIP)](https://github.com/nick-yin/ai-collaboration-studio/archive/refs/heads/main.zip)**
+
+1. Install Node.js 22+ from [nodejs.org](https://nodejs.org/) if needed.
+2. Install only the official AI command-line tools (CLIs) you want to use. Follow the links below, launch each tool in Terminal once, complete its official sign-in flow, and exit the tool before starting Studio. Skip this step for accounts you have already set up.
+3. Extract the ZIP, double-click `Start Studio.command`, and keep Terminal running. The app opens in your browser at http://127.0.0.1:8765.
+4. Open AI services, refresh connections and test each AI. Choose Solo or a collaboration mode and start a task.
+
+### Official AI installation and sign-in guides
+
+| AI | Official setup | Start after installation |
+| --- | --- | --- |
+| Codex | [OpenAI instructions](https://github.com/openai/codex#quickstart) | `codex` |
+| Claude Code | [Anthropic quickstart](https://code.claude.com/docs/en/quickstart) | `claude` |
+| Muse Code | [Meta Muse Code guide](https://dev.meta.ai/docs/muse-code) | `muse` |
+| Gemini CLI (optional) | [Google Gemini CLI guide](https://geminicli.com/docs/get-started/) | `gemini` |
+
+You do not need every AI. Start with one for solo mode or two for collaboration. A compatible installed CLI and eligible account are required. Provider policies, plan limits and fees apply; Studio does not provide AI credits. No separate OpenRouter account or Local Bridge is required for supported local CLI connections.
+
+Both Apple Silicon and Intel Macs use the same source ZIP with the appropriate Node.js runtime. The local browser preview is not a native desktop installer, and cannot use the desktop's embedded CLI setup console. macOS may still block a downloaded launcher; if blocked, verify the source and follow [Apple's security guidance](https://support.apple.com/en-us/102445). Never disable Gatekeeper. If the local server is already running, open [http://127.0.0.1:8765](http://127.0.0.1:8765). For experienced users only, the reviewed source can alternatively be run with `node server.mjs` from the extracted directory; do not run a file reported damaged or disable macOS protections. Existing task folders are not overwritten by this download; back them up before migrating.
+
+**DMG downloads are not recommended or supported for installation at present.** Older release candidates remain for development history, not for general use. The current DMG is ad-hoc signed but not notarized, and users have reported macOS blocking it. A formal desktop installer will return after Developer ID signing, notarization and clean-Mac installation tests.
+
 ## What it does
 
 - Choose a solo agent or a team of 2–8 configured agents, pick a lead, and assign roles.
@@ -12,19 +36,6 @@ A local-first workspace for coordinating multiple independent AI providers, from
 - Share attachments, rename tasks, see run status and preview or download real outputs.
 - Built-in CLI adapters: Codex, Claude Code, Muse Code, optional Gemini CLI. Their versions, account permissions, media tools and sandbox behavior depend on the installed vendor tools. Custom CLI adapters use an executable and JSON argument array containing `{prompt}`.
 - One-click editable API presets for Doubao (Volcengine Ark), Kimi (China and international), DeepSeek, Qwen, and GLM. Supply your own API key and confirm your account’s supported model ID and regional endpoint (GLM model ID is intentionally blank). API usage is billed by the provider, separately from consumer subscriptions. Add other OpenAI-compatible text endpoints, including Ollama. Text endpoints save responses as Markdown during implementation; they cannot access binary attachments, operate the computer, execute code or generate media through this adapter.
-
-## Quick start (macOS local preview)
-
-**[Download local preview (ZIP)](https://github.com/nick-yin/ai-collaboration-studio/archive/refs/heads/main.zip)**
-
-1. Install Node.js 22+ from [nodejs.org](https://nodejs.org/) if needed.
-2. Install and sign in to the official CLI apps you want to use (e.g. Codex, Claude Code or Muse Code); existing installations can be reused. Your provider's plan and eligibility rules still apply.
-3. Extract the ZIP, double-click `Start Studio.command`, and keep Terminal running. The app opens in your browser at http://127.0.0.1:8765.
-4. Open AI services, refresh connections and test each AI. Choose Solo or a collaboration mode and start a task.
-
-Both Apple Silicon and Intel Macs use the same source ZIP with the appropriate Node.js runtime. The local browser preview is not a native desktop installer, and cannot use the desktop's embedded CLI setup console. macOS may still block a downloaded launcher; if blocked, verify the source and follow [Apple's security guidance](https://support.apple.com/en-us/102445). Never disable Gatekeeper. An alternative is to run the reviewed source with Node.js if you are comfortable using Terminal. Existing task folders are not overwritten by this download; back them up before migrating.
-
-**DMG downloads are not recommended or supported for installation at present.** Older release candidates remain for development history, not for general use. The current DMG is ad-hoc signed but not notarized, and users have reported macOS blocking it. A formal desktop installer will return after Developer ID signing, notarization and clean-Mac installation tests.
 
 ## Run from source
 
@@ -40,7 +51,7 @@ npm run dist:mac
 ```
 The supplied GitHub Actions workflow builds ad-hoc signed, unnotarized macOS installers. Windows/Linux build targets are present but unsupported/unverified in this beta. Native terminal dependency may require platform build tools. English is the default interface language on first launch. Switch to 简体中文 using the language menu; the preference is saved locally.
 
-Browser-only compatibility mode (Node 22+ recommended for this preview): double-click `Start Studio.command` on macOS or run `node server.mjs` and open http://127.0.0.1:8765. Browser mode needs locally installed CLIs and cannot launch the embedded setup console.
+Browser-only compatibility mode (Node 22+ for this preview): double-click `Start Studio.command` on macOS or run `node server.mjs` and open http://127.0.0.1:8765. Browser mode needs locally installed CLIs and cannot launch the embedded setup console.
 
 ## Migration, security and privacy
 
