@@ -1,8 +1,8 @@
 # AI Collaboration Studio
 
-A local-first workspace for coordinating multiple independent AI providers, from requirements and debate to approved implementation and review. **Version 1.0.3 — ad-hoc signed desktop release candidate; real-device validation is still required.**
+A local-first workspace for coordinating multiple independent AI providers, from requirements and debate to approved implementation and review. **Version 1.0.3 — local browser preview. macOS DMG installation is suspended pending verified Developer ID signing and notarization.**
 
-[中文说明](README.zh-CN.md) · [Releases](https://github.com/nick-yin/ai-collaboration-studio/releases)
+[Download local preview (ZIP)](https://github.com/nick-yin/ai-collaboration-studio/archive/refs/heads/main.zip) · [中文说明](README.zh-CN.md)
 
 ## What it does
 
@@ -13,11 +13,18 @@ A local-first workspace for coordinating multiple independent AI providers, from
 - Built-in CLI adapters: Codex, Claude Code, Muse Code, optional Gemini CLI. Their versions, account permissions, media tools and sandbox behavior depend on the installed vendor tools. Custom CLI adapters use an executable and JSON argument array containing `{prompt}`.
 - One-click editable API presets for Doubao (Volcengine Ark), Kimi (China and international), DeepSeek, Qwen, and GLM. Supply your own API key and confirm your account’s supported model ID and regional endpoint (GLM model ID is intentionally blank). API usage is billed by the provider, separately from consumer subscriptions. Add other OpenAI-compatible text endpoints, including Ollama. Text endpoints save responses as Markdown during implementation; they cannot access binary attachments, operate the computer, execute code or generate media through this adapter.
 
-## Install (desktop beta)
+## Quick start (macOS local preview)
 
-Once a DMG is available in Releases, download the build for your Mac architecture, open it, drag the app into Applications, and launch it. Version 1.0.3 uses an ad-hoc integrity signature verified during CI; it is not Developer ID-signed or notarized. macOS may still block a download. Do not disable system security. If macOS reports damage, do not run that copy; report it. A trusted public installer requires a Developer ID certificate and notarization.
+**[Download local preview (ZIP)](https://github.com/nick-yin/ai-collaboration-studio/archive/refs/heads/main.zip)**
 
-Open **AI services** and select **Connect account**. The app installs a supported CLI if needed, then starts the official login flow in the embedded console or official browser. Advanced API and custom CLI configuration is collapsed by default. Kimi Code is included as an optional account-based adapter. Existing compatible CLI installations can be reused. Muse uses its official macOS installer through the same embedded console. A configured endpoint or installed CLI is not proof of authentication; use the explicit Test Connection button (one real minimal model request) or a small solo task. Your subscriptions, API usage and charges are separate.
+1. Install Node.js 22+ from [nodejs.org](https://nodejs.org/) if needed.
+2. Install and sign in to the official CLI apps you want to use (e.g. Codex, Claude Code or Muse Code); existing installations can be reused. Your provider's plan and eligibility rules still apply.
+3. Extract the ZIP, double-click `Start Studio.command`, and keep Terminal running. The app opens in your browser at http://127.0.0.1:8765.
+4. Open AI services, refresh connections and test each AI. Choose Solo or a collaboration mode and start a task.
+
+Both Apple Silicon and Intel Macs use the same source ZIP with the appropriate Node.js runtime. The local browser preview is not a native desktop installer, and cannot use the desktop's embedded CLI setup console. macOS may still block a downloaded launcher; if blocked, verify the source and follow [Apple's security guidance](https://support.apple.com/en-us/102445). Never disable Gatekeeper. An alternative is to run the reviewed source with Node.js if you are comfortable using Terminal. Existing task folders are not overwritten by this download; back them up before migrating.
+
+**DMG downloads are not recommended or supported for installation at present.** Older release candidates remain for development history, not for general use. The current DMG is ad-hoc signed but not notarized, and users have reported macOS blocking it. A formal desktop installer will return after Developer ID signing, notarization and clean-Mac installation tests.
 
 ## Run from source
 
@@ -33,7 +40,7 @@ npm run dist:mac
 ```
 The supplied GitHub Actions workflow builds ad-hoc signed, unnotarized macOS installers. Windows/Linux build targets are present but unsupported/unverified in this beta. Native terminal dependency may require platform build tools. English is the default interface language on first launch. Switch to 简体中文 using the language menu; the preference is saved locally.
 
-Browser-only compatibility mode (Node 20+): double-click `Start Studio.command` on macOS or run `node server.mjs` and open http://127.0.0.1:8765. Browser mode needs locally installed CLIs and cannot launch the embedded setup console.
+Browser-only compatibility mode (Node 22+ recommended for this preview): double-click `Start Studio.command` on macOS or run `node server.mjs` and open http://127.0.0.1:8765. Browser mode needs locally installed CLIs and cannot launch the embedded setup console.
 
 ## Migration, security and privacy
 
