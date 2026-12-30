@@ -1,5 +1,5 @@
 {
- "name":"ai-collaboration-studio","version":"1.0.4-dev.1","description":"Local multi-provider AI collaboration workspace","main":"desktop/main.cjs","license":"MIT","author":"Nick Yin",
+ "name":"ai-collaboration-studio","version":"1.0.4-dev.2","description":"Local multi-provider AI collaboration workspace","main":"desktop/main.cjs","license":"MIT","author":"Nick Yin",
  "scripts":{"start":"electron .","web":"node launcher.mjs","test":"node --test tests/*.test.mjs","dist:mac":"electron-builder --mac dmg","dist:win":"electron-builder --win nsis","prepare:icon":"node build-assets/prepare-icon.cjs","postinstall":"npm run prepare:icon && electron-builder install-app-deps"},
  "engines":{"node":">=22"},
  "dependencies":{"@xterm/xterm":"^5.5.0","node-pty":"^1.1.0","npm":"^11.0.2"},

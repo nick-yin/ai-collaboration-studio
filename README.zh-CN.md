@@ -1,10 +1,10 @@
 # AI Collaboration Studio · 本地 AI 协作工作台
 
-V1.0.3 本地浏览器测试版。DMG 安装暂时停止推荐，待完成 Apple Developer ID 签名、公证和真机验证后再恢复。允许自由配置 AI 服务、自定义角色，独立执行或由 2–8 位成员组成团队。
+V1.0.4-dev.2 (development candidate / 开发候选版) 本地浏览器测试版。DMG 安装暂时停止推荐，待完成 Apple Developer ID 签名、公证和真机验证后再恢复。允许自由配置 AI 服务、自定义角色，独立执行或由 2–8 位成员组成团队。
 
 ## 安装与启动（macOS 本地测试版）
 
-**[下载 ZIP 本地运行版](https://github.com/nick-yin/ai-collaboration-studio/archive/refs/heads/main.zip)**
+**[下载 ZIP 本地运行版](https://github.com/nick-yin/ai-collaboration-studio/archive/refs/heads/iteration/stability-handoff-1.0.4.zip)**
 
 1. 如未安装 Node.js 22 或更新版本，请从 [nodejs.org](https://nodejs.org/) 安装。
 2. 安装你想使用的官方 AI 命令行工具（CLI）。点击下方的官方安装指南，安装后在终端启动一次，按官方流程登录账户，然后退出该工具。以前已经完成安装和登录的用户可跳过这一步。

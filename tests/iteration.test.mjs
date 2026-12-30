@@ -69,3 +69,36 @@ test('HTTP: multiple @, full handoff, short prompt, failed discussion retries on
  mock.fail.add('Two');const begin=mock.calls.length;await api('tasks/'+id+'/approve','POST',{plan:'approved plan'});await until(api,id,'failed');assert.deepEqual(mock.calls.slice(begin).map(x=>x.model),['One','Two']);
  const beforeRetry=mock.calls.length;await api('tasks/'+id+'/retry','POST',{});const done=await until(api,id,'completed');assert.equal(mock.calls[beforeRetry].model,'Two');assert.equal(done.executionCheckpoint.done.filter(x=>x==='实施 / One').length,1);assert(fs.readFileSync(sync.body.localPath,'utf8').includes('Status: completed'));
 });
+
+test('dev.2: handoff excludes superseded plan, preserves user-selected decision and earlier acceptance criteria',()=>{
+ const t={id:'abc',title:'Task',brief:'original',status:'waiting_user',plan:'SUPERSEDED V1',planNeedsReview:true,messages:[{agent:'Codex',phase:'拟定方案',content:'SUPERSEDED V1'},{agent:'Codex',phase:'回复用户',content:'ITERATION LIST and acceptance gates'},{agent:'Codex',phase:'回复用户',content:'received'}],handoffDecision:'Implement only P0 and test',handoffSelected:[1]};
+ const compact=makeHandoff(t,{full:false});assert(compact.includes('ITERATION LIST'));assert(compact.includes('Implement only P0'));assert(!compact.includes('SUPERSEDED V1'));assert(makeHandoff(t).includes('SUPERSEDED V1'));
+ const newer=makeHandoff({...t,status:'awaiting_approval',handoffDecision:'',handoffSelected:[],planNeedsReview:false,draft:'NEW DRAFT'},{full:false});assert(newer.includes('NEW DRAFT'));assert(!newer.includes('SUPERSEDED V1'));
+});
+test('dev.2 HTTP: invite, directed production, selected handoff and safe migration',async t=>{
+ const root=temp(t),dir=path.join(root,'dest'),src=path.join(root,'old');fs.mkdirSync(src);fs.mkdirSync(dir);
+ const legacy={id:'abc-123',title:'Legacy task',brief:'Old request',status:'waiting_user',members:['Codex'],lead:'Codex',mode:'single',messages:[{agent:'Nick',phase:'发言',content:'preserve me'}]};fs.writeFileSync(path.join(src,legacy.id+'.json'),JSON.stringify(legacy));fs.mkdirSync(path.join(src,'workspaces',legacy.id),{recursive:true});fs.writeFileSync(path.join(src,'workspaces',legacy.id,'artifact.txt'),'original');fs.writeFileSync(path.join(src,'providers.json'),'secret');
+ const mock=await mockServer(t),srv=await launch(t,{STUDIO_DATA:dir,PORT:'0'}),api=await client(srv.url);
+ assert.equal((await api('migration','POST',{source:src})).status,400);assert.equal((await api('migration','POST',{source:src,stopped:true})).status,200);assert.equal((await api('tasks/'+legacy.id)).body.messages[0].content,'preserve me');assert.equal((await api('tasks/'+legacy.id+'/assets')).body[0].path,'artifact.txt');assert(!fs.existsSync(path.join(dir,'providers.json')));assert.equal((await api('migration','POST',{source:src,stopped:true})).status,400);
+ for(const name of ['One','Two'])assert.equal((await api('providers','POST',{name,kind:'api',model:name,endpoint:mock.endpoint,key:'test-secret'})).status,200);
+ const id=(await api('tasks','POST',{brief:'solo task',mode:'single',lead:'One',members:['One'],start:false})).body.id;
+ await api('tasks/'+id+'/start','POST',{});await until(api,id,'awaiting_approval');
+ assert.equal((await api('tasks/'+id+'/invite','POST',{agent:'Two',text:'Review evidence'})).status,202);const afterInvite=await until(api,id,'waiting_user');assert(afterInvite.members.includes('Two'));assert(afterInvite.messages.some(m=>m.agent==='Two'&&m.content.includes('OK Two')));
+ assert.equal((await api('tasks/'+id+'/produce','POST',{agent:'One',text:'Create an artifact'})).status,202);const afterProduce=await until(api,id,'waiting_user');assert(afterProduce.messages.some(m=>m.phase==='定向制作'&&m.agent==='One'));assert((await api('tasks/'+id+'/assets')).body.some(f=>f.path.endsWith('.md')));
+ assert.equal((await api('tasks/'+id+'/handoff','POST',{decision:'Use revised requirements',selectedMessages:[0]})).status,200);const h=(await api('tasks/'+id+'/handoff?full=0')).body.text;assert(h.includes('Use revised requirements'));assert(h.includes('Selected source messages'));
+});
+
+test('dev.2 UI: one connected AI automatically selects solo and enables task creation',async()=>{
+ const {runInNewContext}=await import('node:vm');
+ const elements={leadAgent:{value:'',replaceChildren(...opts){this.value=opts[0]?.value||''}},teamPicker:{replaceChildren(){},append(){}},createSubmit:{disabled:true,title:''}};
+ let mode='light';const radio={set checked(v){if(v)mode='single'}};
+ const context={$:id=>elements[id],currentMode:()=>mode,document:{querySelector:()=>radio,createElement:()=>({})},el:()=>({prepend(){}}),Option:function(_label,value){this.value=value},window:{uiLanguage:'en'},tr:x=>x};
+ // Only execute the pure team chooser; the rest of provider UI is unrelated to this regression.
+ const script=fs.readFileSync(new URL('../public/providers-ui.js',import.meta.url),'utf8');
+ const excerpt=script.slice(script.indexOf('let services='),script.indexOf('function renderServices'));
+ runInNewContext(excerpt+"\nservices=[{name:'One',enabled:true,installed:true}]; renderTeam();",context);
+ assert.equal(mode,'single');assert.equal(elements.leadAgent.value,'One');assert.equal(elements.createSubmit.disabled,false);
+ for(const page of ['index.html','index.en.html']){
+  const html=fs.readFileSync(new URL('../public/'+page,import.meta.url),'utf8');assert(html.indexOf('id="migrationDialog"')<html.indexOf('<script src="/app.js"'));for(const id of ['migrationNotice','importData','handoffDecision','handoffChoices','handoffSave'])assert(html.includes('id="'+id+'"'));
+ }
+});

@@ -8,13 +8,14 @@ import {fileURLToPath} from 'node:url';
 import {registry,cliArgs,apiAnswer} from './providers.mjs';
 import {inventory,resolveAsset,assetContext,copySnapshot,upload,serveAsset} from './assets.mjs';
 import {acquireLock, defaultData, backupBeforeUpgrade} from './runtime.mjs';
-import {makeHandoff} from './handoff.mjs';
+import {makeHandoff,currentPlan} from './handoff.mjs';
+import {migrateTasks} from './migration.mjs';
 const root=path.dirname(fileURLToPath(import.meta.url)), requestedPort=Number(process.env.PORT??8765);
 let port=requestedPort;
 const data=path.resolve(process.env.STUDIO_DATA || (fs.existsSync(path.join(root,'data')) ? path.join(root,'data') : defaultData()));
 const dataLock=acquireLock(data);
 process.on('exit',()=>dataLock.release());
-const VERSION='1.0.4-dev.1';
+const VERSION='1.0.4-dev.2';
 backupBeforeUpgrade(data,VERSION);
 const translations=JSON.parse(fs.readFileSync(path.join(root,'public/translations.json'),'utf8'));
 const languageFile=path.join(data,'ui-language.json');
@@ -48,11 +49,12 @@ const tasks=new Map(), running=new Map(), uploadingTasks=new Set();
 const clip=(s,n=14000)=>String(s??'').slice(0,n);
 function syncHandoff(t){const dir=path.join(data,'handoffs');fs.mkdirSync(dir,{recursive:true,mode:0o700});if(fs.lstatSync(dir).isSymbolicLink())throw Error('Unsafe handoff directory');const file=path.join(dir,t.id+'.md'),tmp=path.join(dir,t.id+'-'+crypto.randomUUID()+'.tmp');try{fs.writeFileSync(tmp,makeHandoff(t,{full:true,assets:inventory(t.workspace)}),{mode:0o600,flag:'wx'});fs.renameSync(tmp,file);return file}finally{fs.rmSync(tmp,{force:true})}}
 function save(t){const f=path.join(data,t.id+'.json');fs.writeFileSync(f+'.tmp',JSON.stringify(t,null,2));fs.renameSync(f+'.tmp',f);if(t.localHandoff)try{syncHandoff(t)}catch(e){console.warn('Local handoff update failed:',e.message)}}
-for(const file of fs.readdirSync(data).filter(f=>/^[a-f0-9-]+\.json$/.test(f)))try{let t=initTask(JSON.parse(fs.readFileSync(path.join(data,file))));t.workspace=path.join(data,'workspaces',t.id);t.sandbox=path.join(data,'discussion',t.id);fs.mkdirSync(t.workspace,{recursive:true});fs.mkdirSync(t.sandbox,{recursive:true});if(['discussing','executing','producing','consulting'].includes(t.status)){t.interruptedPhase=t.status;if(['producing','consulting'].includes(t.status)){t.status=t.returnStatus||'waiting_user';t.runPhase=t.returnPhase||'discussing';t.interruptedPhase='';}else t.status='interrupted';for(const j of t.jobs||[])if(j.status==='running')j.status='interrupted';save(t)}tasks.set(t.id,t)}catch{}
+function loadSavedTasks(){for(const file of fs.readdirSync(data).filter(f=>/^[a-f0-9-]+\.json$/.test(f)))try{if(tasks.has(file.slice(0,-5)))continue;let t=initTask(JSON.parse(fs.readFileSync(path.join(data,file))));t.workspace=path.join(data,'workspaces',t.id);t.sandbox=path.join(data,'discussion',t.id);fs.mkdirSync(t.workspace,{recursive:true});fs.mkdirSync(t.sandbox,{recursive:true});if(['discussing','executing','producing','consulting'].includes(t.status)){t.interruptedPhase=t.status;if(['producing','consulting'].includes(t.status)){t.status=t.returnStatus||'waiting_user';t.runPhase=t.returnPhase||'discussing';t.interruptedPhase='';}else t.status='interrupted';for(const j of t.jobs||[])if(j.status==='running')j.status='interrupted';save(t)}tasks.set(t.id,t)}catch{}}
+loadSavedTasks();
 function log(t,agent,phase,content){t.messages.push({agent,phase,content:String(content??''),time:new Date().toISOString()});save(t)}
 function set(t,status){t.status=status;save(t)}
 function abortRun(id){const r=running.get(id);if(r){r.cancelled=true;for(const c of r.controllers||[])c.abort();for(const p of r.children){if(!p.pid)continue;try{process.kill(-p.pid,'SIGTERM')}catch{try{p.kill()}catch{}}setTimeout(()=>{if(p.exitCode===null&&p.signalCode===null)try{process.kill(-p.pid,'SIGKILL')}catch{try{p.kill('SIGKILL')}catch{}}},450).unref()}}}
-function context(t){const user=t.messages.filter(m=>m.agent==='User'||m.agent==='Nick');const other=t.messages.filter(m=>!['System','User','Nick'].includes(m.agent));const recent=other.slice(-Math.max(6,t.members.length*2)).map(m=>m.agent+' / '+m.phase+'\n'+clip(m.content,2400)).join('\n\n');return '全部用户原话（不得遗漏）：\n'+user.map(m=>m.phase+'\n'+m.content).join('\n\n')+'\n当前保存方案（如有）：\n'+(t.plan||t.draft||'')+'\n未决问题：\n'+(t.questions||[]).map(q=>q.agent+': '+q.text).join('\n')+'\n近期模型意见（完整记录仍保留）：\n'+recent.slice(-18000)}
+function context(t){const user=t.messages.filter(m=>m.agent==='User'||m.agent==='Nick');const other=t.messages.filter(m=>!['System','User','Nick'].includes(m.agent));const recent=other.slice(-Math.max(6,t.members.length*2)).map(m=>m.agent+' / '+m.phase+'\n'+clip(m.content,2400)).join('\n\n');return '全部用户原话（不得遗漏）：\n'+user.map(m=>m.phase+'\n'+m.content).join('\n\n')+'\n当前保存方案（如有）：\n'+(currentPlan(t).text||'(no current plan; earlier plans are historical)')+'\n未决问题：\n'+(t.questions||[]).map(q=>q.agent+': '+q.text).join('\n')+'\n近期模型意见（完整记录仍保留）：\n'+recent.slice(-18000)}
 function invoke(t,agent,prompt,write=false){
  const r=running.get(t.id);if(!r||r.cancelled)return Promise.reject(new Error('已停止'));
  const provider=providers.all.get(agent);if(!provider?.enabled)return Promise.reject(new Error(agent+' 未启用'));
@@ -144,24 +146,24 @@ function discuss(t){initDiscussion(t);return group(t,'discussing',async()=>{
   const common=context(t);
   const planPrompt='\n基于任务及已有讨论，拟定可直接批准的具体实施计划，明确目标、文件交付、验收标准、所需素材数量和风险。不调用生成工具。\n'+common;
   if(t.mode==='single'){
-   if(t.step===0)t.plan=await talk(t,t.lead,'独立实施方案',base(t,t.lead)+planPrompt);
+   if(t.step===0){t.plan=await talk(t,t.lead,'独立实施方案',base(t,t.lead)+planPrompt);t.draft='';t.planNeedsReview=Boolean(t.pending?.length);}
    else{set(t,'awaiting_approval');return}
   }else if(t.mode==='light'){
    if(t.step===0)await round(t,advisors(t),'精简建议',a=>base(t,a)+'\n只提供一次简洁的独立建议、风险和验收点。主执行者将综合并执行，不需要你实施。\n'+common);
-   else if(t.step===1)t.plan=await talk(t,t.lead,'精简实施方案',base(t,t.lead)+planPrompt+'\n由你独立实施，其他成员仅提供建议。需要其他成员拥有的媒体工具时，请标明需要用户另外授权定向制作。');
+   else if(t.step===1){t.plan=await talk(t,t.lead,'精简实施方案',base(t,t.lead)+planPrompt+'\n由你独立实施，其他成员仅提供建议。需要其他成员拥有的媒体工具时，请标明需要用户另外授权定向制作。');t.draft='';t.planNeedsReview=Boolean(t.pending?.length);}
    else{set(t,'awaiting_approval');return}
   }else if(t.step===0){
    await round(t,team(t),'独立分析',a=>base(t,a)+'\n仅讨论，不编辑文件。输出目标、约束、假设、建议、风险和验收标准，约200字。\n'+common);
   }else if(t.step===1){
    await round(t,team(t),'相互评议',a=>base(t,a)+'\n只讨论，不编辑文件。以下是选定成员的真实意见及用户反馈。指出赞成、不赞成、替代方案和分歧，约200字。\n'+common);
   }else if(t.step===2){
-   t.draft=await talk(t,t.lead,'拟定方案',base(t,t.lead)+'\n综合真实意见与用户最新补充，拟定可批准计划：目标、验收标准、各成员交付物（依各成员实际能力分配，明确数量和文件路径）、顺序（'+taskOrder(t).join('→')+'）、依赖、文件边界、分歧与风险。不要声称全员同意。\n'+common);
+   t.planNeedsReview=true;t.draft=await talk(t,t.lead,'拟定方案',base(t,t.lead)+'\n综合真实意见与用户最新补充，拟定可批准计划：目标、验收标准、各成员交付物（依各成员实际能力分配，明确数量和文件路径）、顺序（'+taskOrder(t).join('→')+'）、依赖、文件边界、分歧与风险。不要声称全员同意。\n'+common);t.planNeedsReview=Boolean(t.pending?.length);t.plan='';
   }else if(t.step===3){
    await round(t,advisors(t),'方案确认',a=>base(t,a)+'\n审议拟定方案并回应同意、保留意见或要求修改；不修改文件。\n'+clip(t.draft||t.plan,16000)+'\n'+common);
   }else if(t.mode==='deep'&&t.step===4){
    await round(t,team(t),'第二轮质疑',a=>base(t,a)+'\n提出可验证的反例、风险和验收缺口；不要重复此前评议。不修改文件。\n'+common);
   }else if(t.step===terminalStep(t)-1){
-   t.plan=await talk(t,t.lead,'待审批方案',base(t,t.lead)+'\n根据所有实际评议与用户补充整理待审批计划，说明分歧、各成员交付物、依赖顺序、验收标准。\n'+common);
+   t.plan=await talk(t,t.lead,'待审批方案',base(t,t.lead)+'\n根据所有实际评议与用户补充整理待审批计划，说明分歧、各成员交付物、依赖顺序、验收标准。\n'+common);t.draft='';t.planNeedsReview=Boolean(t.pending?.length);
   }else{set(t,'awaiting_approval');return}
   t.step++;if(t.step===1&&t.mode!=='single')t.meetingHold=true;save(t);
  }
@@ -202,7 +204,7 @@ async function produce(t,a,text,relative,perm){
  return group(t,'producing',async()=>{
   try{await ask(t,a,'定向制作',base(t,a)+'\n用户已单独授权执行下列任务，不是讨论：'+text+(relative?'\n选定素材路径：'+relative:'')+'\n生成或修改真实文件，保留原始素材，使用新文件名；无需再次讨论。',true,perm);await consumeInvites(t)}
   catch(e){log(t,'System','制作失败',e.message)}
-  finally{t.runPhase=phase||'discussing';t.returnStatus='';t.returnPhase='';set(t,prior==='awaiting_approval'?'waiting_user':prior);if(prior==='awaiting_approval'){t.step=planStart(t);t.meetingHold=true;save(t)}}
+  finally{t.runPhase=phase||'discussing';t.returnStatus='';t.returnPhase='';set(t,prior==='awaiting_approval'?'waiting_user':prior);if(prior==='awaiting_approval'){t.step=planStart(t);t.meetingHold=true;t.planNeedsReview=true;save(t)}}
  })
 }
 function status(agents){return providers.status(agents)}
@@ -235,6 +237,8 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p==='/api/providers'&&req.method==='GET')return json(res,200,providers.list());
   if(p==='/api/providers'&&req.method==='POST'){if(running.size)return json(res,409,{error:'请等待任务结束'});try{return json(res,200,providers.update(await body(req)))}catch(e){return json(res,400,{error:e.message})}}
+  if(p==='/api/migration'&&req.method==='GET'){const candidates=[path.join(os.homedir(),'Documents','AI-Collaboration-Studio','data'),path.join(os.homedir(),'Downloads','AI-Collaboration-Studio-Local-Preview','data')].filter(p=>p!==data&&fs.existsSync(p)&&fs.statSync(p).isDirectory());return json(res,200,{candidates,hasTasks:tasks.size>0,destination:data})}
+  if(p==='/api/migration'&&req.method==='POST'){const b=await body(req);if(b.stopped!==true)return json(res,400,{error:'Confirm that the old Studio is fully stopped and the data is backed up.'});if(running.size||uploadingTasks.size)return json(res,409,{error:'Stop current operations before importing.'});if(typeof b.source!=='string'||!path.isAbsolute(b.source.trim()))return json(res,400,{error:'Choose the absolute path to an old data folder.'});try{const result=migrateTasks(b.source.trim(),data);loadSavedTasks();return json(res,200,result)}catch(e){return json(res,400,{error:e.message})}}
   if(p==='/api/tasks'&&req.method==='GET')return json(res,200,[...tasks.values()].reverse());
   if(p==='/api/tasks'&&req.method==='POST'){
    const b=await body(req),brief=String(b.brief||'').trim();if(!brief||brief.length>15000)return json(res,400,{error:'提交1–15000字任务需求'});
@@ -251,19 +255,19 @@ const server=http.createServer(async(req,res)=>{
   const match=p.match(/^\/api\/tasks\/([a-f0-9-]+)(?:\/(approve|stop|files|revise|message|pause|resume|assets|upload|start|produce|rename|invite|handoff|retry))?$/);
   if(match){const t=tasks.get(match[1]);if(!t)return json(res,404,{error:'任务不存在'});const act=match[2];if(!act&&req.method==='GET')return json(res,200,t);
    if(act==='handoff'&&req.method==='GET'){let localPath=null,syncError=null;if(t.localHandoff)try{localPath=syncHandoff(t)}catch(e){syncError=e.message}return json(res,200,{text:makeHandoff(t,{full:u.searchParams.get('full')!=='0',assets:inventory(t.workspace)}),localPath,syncError})}
-   if(act==='handoff'&&req.method==='POST'){const b=await body(req);if(b.localSync!==true)return json(res,400,{error:'Explicit local sync consent required'});const localPath=syncHandoff(t);t.localHandoff=true;save(t);return json(res,200,{ok:true,localPath})}
+   if(act==='handoff'&&req.method==='POST'){const b=await body(req);if(b.localSync===true){const localPath=syncHandoff(t);t.localHandoff=true;save(t);return json(res,200,{ok:true,localPath})}if(b.decision!==undefined||b.selectedMessages!==undefined){if(typeof b.decision!=='string'||b.decision.length>40000||!Array.isArray(b.selectedMessages)||b.selectedMessages.length>30||b.selectedMessages.some(i=>!Number.isInteger(i)||i<0||i>=t.messages.length))return json(res,400,{error:'Invalid decision or selected messages'});t.handoffDecision=b.decision.trim();t.handoffSelected=[...new Set(b.selectedMessages)];save(t);return json(res,200,{ok:true})}return json(res,400,{error:'Invalid handoff action'})}
    if(act==='rename'&&req.method==='POST'){const b=await body(req),title=String(b.title||'').trim();if(!title||title.length>100)return json(res,400,{error:'请输入1–100字任务名称'});t.title=title;save(t);return json(res,200,{ok:true,title})}
    if(act==='files'&&req.method==='GET')return json(res,200,inventory(t.workspace).map(f=>f.path));
    if(act==='assets'&&req.method==='GET')return json(res,200,inventory(t.workspace).map(f=>({...f,...(t.artifacts?.[f.path]||{}),source:f.path.startsWith('references/')?'reference':'output'})));
    if(act==='upload'&&req.method==='POST'){
     if(running.size||uploadingTasks.has(t.id)||['executing','producing'].includes(t.status))return json(res,409,{error:'请在任务空闲时上传素材'});
-    uploadingTasks.add(t.id);try{const f=await upload(req,t.workspace,u.searchParams.get('name'));log(t,'User','共享附件',f.path);if(t.status==='awaiting_approval'){t.step=planStart(t);t.meetingHold=true;set(t,'waiting_user')}return json(res,201,f)}catch(e){return json(res,400,{error:e.message})}finally{uploadingTasks.delete(t.id)}
+    uploadingTasks.add(t.id);try{const f=await upload(req,t.workspace,u.searchParams.get('name'));log(t,'User','共享附件',f.path);if(t.status==='awaiting_approval'){t.step=planStart(t);t.meetingHold=true;t.planNeedsReview=true;set(t,'waiting_user')}return json(res,201,f)}catch(e){return json(res,400,{error:e.message})}finally{uploadingTasks.delete(t.id)}
    }
    if(act==='start'&&req.method==='POST'){if(t.status!=='new'||running.size||uploadingTasks.has(t.id))return json(res,409,{error:'当前不能启动'});startTask(t);return json(res,200,{ok:true})}
    if(act==='produce'&&req.method==='POST'){
     const b=await body(req);if(running.size||uploadingTasks.has(t.id)||!['new','waiting_user','awaiting_approval','completed','stopped','failed','interrupted'].includes(t.status))return json(res,409,{error:'请先等待当前任务暂停或完成'});
     const a=String(b.agent||''),text=String(b.text||'').trim(),rel=String(b.path||''),perm=permissions(b.permissions);
-    if(!known(a)||!text||rawText.length>6000)return json(res,400,{error:'选择成员并填写制作要求'});
+    if(!known(a)||!text||text.length>6000)return json(res,400,{error:'选择成员并填写制作要求'});
     if(rel)try{resolveAsset(t.workspace,rel)}catch{return json(res,400,{error:'所选素材不存在或无权限'})}
     if(!supports(a,perm))return json(res,400,{error:'该适配器不支持所选媒体类型'});
     if(!t.members.includes(a))t.members.push(a);log(t,'User','授权定向制作','@'+a+'：'+text+(rel?'（选定 '+rel+'）':''));
@@ -271,14 +275,14 @@ const server=http.createServer(async(req,res)=>{
    }
    if(act==='invite'&&req.method==='POST'){
     const b=await body(req),a=String(b.agent||''),text=String(b.text||'').trim();
-    if(!known(a)||!text||rawText.length>6000)return json(res,400,{error:'请选择AI并说明邀请任务'});
+    if(!known(a)||!text||text.length>6000)return json(res,400,{error:'请选择AI并说明邀请任务'});
     if(uploadingTasks.has(t.id)||(running.size&&!running.has(t.id))||t.status==='new')return json(res,409,{error:'请先启动任务或等待当前操作完成'});
     const available=status([a])[0];if(!available?.installed)return json(res,400,{error:a+' CLI 未安装'});
-    initTask(t);if(t.pending.length+t.invites.length>=50)return json(res,409,{error:'待处理消息过多'});
+    initDiscussion(t);if(t.pending.length+t.invites.length>=50)return json(res,409,{error:'待处理消息过多'});
     if(!t.members.includes(a))t.members.push(a);
     log(t,'User','邀请成员','@'+a+'：'+text);
     if(['discussing','waiting_user','awaiting_approval'].includes(t.status)){
-     t.meetingHold=true;t.pending.push({target:a,text});if(!running.has(t.id)&&t.step>planStart(t))t.step=planStart(t);save(t);if(!running.has(t.id))discuss(t);
+     t.meetingHold=true;t.planNeedsReview=true;t.pending.push({target:a,text});if(!running.has(t.id)&&t.step>planStart(t))t.step=planStart(t);save(t);if(!running.has(t.id))discuss(t);
     }else{
      t.invites.push({target:a,text});save(t);if(!running.has(t.id))consult(t);
     }
@@ -299,7 +303,7 @@ const server=http.createServer(async(req,res)=>{
    if(req.method==='POST'&&act==='resume'){
     if(!['waiting_user','interrupted','failed','stopped'].includes(t.status)||running.size||uploadingTasks.has(t.id)||t.interruptedPhase==='executing'||t.runPhase==='executing')return json(res,409,{error:'当前无法恢复讨论'});
     initDiscussion(t);if(t.questions.length){log(t,'User','用户决定','暂不回答剩余问题，请以明确假设继续讨论。');t.questions=[]}
-    t.pauseRequested=false;t.meetingHold=false;if(t.plan&&t.step>=terminalStep(t))t.step=terminalStep(t)-1;save(t);discuss(t);return json(res,200,{ok:true})
+    t.pauseRequested=false;t.meetingHold=false;if(t.step>=terminalStep(t)||t.planNeedsReview&&t.step>=terminalStep(t)-1)t.step=terminalStep(t)-1;save(t);discuss(t);return json(res,200,{ok:true})
    }
    if(req.method==='POST'&&['message','revise'].includes(act)){
     const b=await body(req);
@@ -315,13 +319,13 @@ const server=http.createServer(async(req,res)=>{
      if(t.invites.length>=50)return json(res,409,{error:'待处理消息过多'});t.invites.push({target,targets,text});log(t,'User',target==='all'?'发言 · 全体':'定向回复 · @'+target,rawText);if(!running.has(t.id))consult(t);return json(res,200,{ok:true,targets})
     }
     if(t.pending.length>=50)return json(res,409,{error:'待处理发言过多，请等待'});
-    t.meetingHold=true;t.pending.push({target,targets,text});t.questions=t.questions.filter(q=>!targets.includes(q.agent));t.pauseRequested=false;
+    t.meetingHold=true;t.planNeedsReview=true;t.pending.push({target,targets,text});t.questions=t.questions.filter(q=>!targets.includes(q.agent));t.pauseRequested=false;
     if(act==='revise'&&t.step>planStart(t))t.step=planStart(t);
     log(t,'User',target==='all'?'发言 · 全体':'定向回复 · @'+target,rawText);
     if(!running.has(t.id))discuss(t);return json(res,200,{ok:true,targets})
    }
    if(req.method==='POST'&&act==='approve'){
-    const b=await body(req);if(t.status!=='awaiting_approval'||running.size||uploadingTasks.has(t.id)||t.pending?.length||t.meetingHold)return json(res,409,{error:'当前不可批准，请先完成讨论'});const plan=String(b.plan||'').trim();if(!plan||plan.length>40000)return json(res,400,{error:'方案为空或过长'});const perm=permissions(b.permissions);if((['single','light'].includes(t.mode)&&!supports(t.lead,perm))||(!['single','light'].includes(t.mode)&&['image','video','model'].some(k=>perm[k]&&!team(t).some(a=>supports(a,{[k]:true})))))return json(res,400,{error:'主执行者不具备该原生媒体能力，请取消该授权或另行定向制作'});t.permissions=perm;t.plan=plan;t.executionCheckpoint={done:[]};log(t,'System','审批','用户已批准方案。');execute(t);return json(res,200,{ok:true})
+    const b=await body(req);if(t.status!=='awaiting_approval'||t.planNeedsReview||running.size||uploadingTasks.has(t.id)||t.pending?.length||t.meetingHold)return json(res,409,{error:'当前不可批准，请先完成讨论'});const plan=String(b.plan||'').trim();if(!plan||plan.length>40000)return json(res,400,{error:'方案为空或过长'});const perm=permissions(b.permissions);if((['single','light'].includes(t.mode)&&!supports(t.lead,perm))||(!['single','light'].includes(t.mode)&&['image','video','model'].some(k=>perm[k]&&!team(t).some(a=>supports(a,{[k]:true})))))return json(res,400,{error:'主执行者不具备该原生媒体能力，请取消该授权或另行定向制作'});t.permissions=perm;t.plan=plan;t.draft='';t.planNeedsReview=false;t.executionCheckpoint={done:[]};log(t,'System','审批','用户已批准方案。');execute(t);return json(res,200,{ok:true})
    }
 
   }

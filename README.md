@@ -1,12 +1,12 @@
 # AI Collaboration Studio
 
-A local-first workspace for coordinating multiple independent AI providers, from requirements and debate to approved implementation and review. **Version 1.0.3 — local browser preview. macOS DMG installation is suspended pending verified Developer ID signing and notarization.**
+A local-first workspace for coordinating multiple independent AI providers, from requirements and debate to approved implementation and review. **Version 1.0.4-dev.2 (development candidate / 开发候选版) — local browser preview. macOS DMG installation is suspended pending verified Developer ID signing and notarization.**
 
-[Download local preview (ZIP)](https://github.com/nick-yin/ai-collaboration-studio/archive/refs/heads/main.zip) · [中文说明](README.zh-CN.md)
+[Download local preview (ZIP)](https://github.com/nick-yin/ai-collaboration-studio/archive/refs/heads/iteration/stability-handoff-1.0.4.zip) · [中文说明](README.zh-CN.md)
 
 ## Quick start (macOS local preview)
 
-**[Download local preview (ZIP)](https://github.com/nick-yin/ai-collaboration-studio/archive/refs/heads/main.zip)**
+**[Download local preview (ZIP)](https://github.com/nick-yin/ai-collaboration-studio/archive/refs/heads/iteration/stability-handoff-1.0.4.zip)**
 
 1. Install Node.js 22+ from [nodejs.org](https://nodejs.org/) if needed.
 2. Install only the official AI command-line tools (CLIs) you want to use. Follow the links below, launch each tool in Terminal once, complete its official sign-in flow, and exit the tool before starting Studio. Skip this step for accounts you have already set up.
