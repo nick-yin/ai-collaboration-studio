@@ -1,6 +1,6 @@
 # AI Collaboration Studio
 
-A local-first workspace for coordinating multiple independent AI providers, from requirements and debate to approved implementation and review. **Version 1.0.4-dev.2 (development candidate / 开发候选版) — local browser preview. macOS DMG installation is suspended pending verified Developer ID signing and notarization.**
+A local-first workspace for coordinating multiple independent AI providers, from requirements and debate to approved implementation and review. **Version 1.0.4-dev.3 (development candidate / 开发候选版) — local browser preview. macOS DMG installation is suspended pending verified Developer ID signing and notarization.**
 
 [Download local preview (ZIP)](https://github.com/nick-yin/ai-collaboration-studio/archive/refs/heads/iteration/stability-handoff-1.0.4.zip) · [中文说明](README.zh-CN.md)
 
@@ -55,7 +55,7 @@ Browser-only compatibility mode (Node 22+ for this preview): double-click `Start
 
 ## Migration, security and privacy
 
-Stop the old V4 server; back up its `data/` folder. In the desktop service manager use “导入 V4 任务数据” to choose the original **data directory**. No old data is overwritten; duplicate task IDs are rejected. The app copies task records and workspaces, then restarts. Browser-only upgrade can retain the old data folder.
+Stop the old V4 server; back up its `data/` folder. In the desktop service manager use “导入 V4 任务数据” to choose the original **data directory**. No old data is overwritten; duplicate task IDs are rejected. The app copies task records and workspaces and refreshes task history without a restart. Browser-only upgrade can retain the old data folder.
 
 The app has a loopback-only service, per-session token, isolated Electron renderer, local task storage and no central model proxy. The CLI's own sandbox and tools determine permissions; media approval is prompt guidance, not a guaranteed technical boundary. Custom executable adapters are trusted local code, not sandboxed by Studio. Only configure trusted providers and never put credentials in attachments. API keys are stored locally (OS encryption when available in the desktop app; otherwise file permissions only), never returned from the settings endpoint or committed to Git. CLI credentials remain controlled by the vendor CLI. No provider API key is included with the app.
 

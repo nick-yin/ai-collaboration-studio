@@ -1,6 +1,6 @@
 # AI Collaboration Studio · 本地 AI 协作工作台
 
-V1.0.4-dev.2 (development candidate / 开发候选版) 本地浏览器测试版。DMG 安装暂时停止推荐，待完成 Apple Developer ID 签名、公证和真机验证后再恢复。允许自由配置 AI 服务、自定义角色，独立执行或由 2–8 位成员组成团队。
+V1.0.4-dev.3 (development candidate / 开发候选版) 本地浏览器测试版。DMG 安装暂时停止推荐，待完成 Apple Developer ID 签名、公证和真机验证后再恢复。允许自由配置 AI 服务、自定义角色，独立执行或由 2–8 位成员组成团队。
 
 ## 安装与启动（macOS 本地测试版）
 

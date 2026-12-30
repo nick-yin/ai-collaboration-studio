@@ -8,7 +8,7 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {migrateTasks} from '../migration.mjs';
 import {backupBeforeUpgrade,acquireLock} from '../runtime.mjs';
-import {makeHandoff} from '../handoff.mjs';
+import {makeHandoff,needsPlanReview,handoffNeedsDecision,discussionContext} from '../handoff.mjs';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function temp(t){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'studio-iteration-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));return dir}
 async function launch(t,env,script='server.mjs'){
@@ -101,4 +101,57 @@ test('dev.2 UI: one connected AI automatically selects solo and enables task cre
  for(const page of ['index.html','index.en.html']){
   const html=fs.readFileSync(new URL('../public/'+page,import.meta.url),'utf8');assert(html.indexOf('id="migrationDialog"')<html.indexOf('<script src="/app.js"'));for(const id of ['migrationNotice','importData','handoffDecision','handoffChoices','handoffSave'])assert(html.includes('id="'+id+'"'));
  }
+});
+
+test('dev.3 non-HTTP: unmarked V4 proposal with later feedback requires review; approved and new proposal controls',()=>{
+ const old={id:'abc-321',title:'V4 discussion',brief:'Development',status:'awaiting_approval',mode:'standard',lead:'Codex',members:['Codex','Claude'],draft:'V1.0 SUPERSEDED',plan:'',messages:[
+ {agent:'Codex',phase:'拟定方案',content:'V1.0 SUPERSEDED'},
+ {agent:'Nick',phase:'发言 · 全体',content:'Cancel V1.0; implement the next iteration only'},
+ {agent:'Codex',phase:'回复 Nick',content:'CURRENT ITERATION CHECKLIST'},
+ {agent:'Codex',phase:'回复 Nick',content:'acknowledged'}
+ ]};
+ assert.equal(needsPlanReview(old),true);
+ const compact=makeHandoff(old,{full:false});
+ assert(compact.includes('WARNING: previous proposal needs review'));
+ assert(!compact.includes('V1.0 SUPERSEDED'));assert(makeHandoff(old).includes('V1.0 SUPERSEDED'));
+ const chosen={...old,handoffSelected:[2]};assert.equal(handoffNeedsDecision(chosen),false);assert(makeHandoff(chosen,{full:false}).includes('CURRENT ITERATION CHECKLIST'));
+ const fresh={...old,draft:'NEW PROPOSAL',messages:[...old.messages,{agent:'Codex',phase:'拟定方案',content:'NEW PROPOSAL'}]};
+ assert.equal(needsPlanReview(fresh),false);assert(makeHandoff(fresh,{full:false}).includes('NEW PROPOSAL'));
+ assert.equal(needsPlanReview({...old,status:'completed',plan:'APPROVED',draft:'',messages:[...old.messages,{agent:'System',phase:'审批',content:'用户已批准方案。'}]}),false);
+ assert.equal(needsPlanReview({...old,draft:'UNKNOWN PROVENANCE',messages:[]}),true);
+});
+test('dev.3 non-HTTP: actual discussion context preserves the full stale proposal and clearly marks it unapproved',()=>{
+ const plan='BEGIN PLAN '+('detailed plan section '.repeat(2500))+' END-OF-LONG-PLAN';
+ const old={status:'waiting_user',plan,draft:'',members:['Codex'],planNeedsReview:true,messages:[{agent:'Codex',phase:'待审批方案',content:plan},{agent:'Nick',phase:'发言',content:'Change the last section'}]};
+ const context=discussionContext(old);
+ assert(context.includes(plan));assert(context.includes('STALE / UNAPPROVED'));assert(context.includes('Change the last section'));
+ assert(!makeHandoff(old,{full:false}).includes('END-OF-LONG-PLAN'));assert(handoffNeedsDecision(old));
+});
+test('dev.3 HTTP: imported V4 task is flagged, stale approval rejected, user feedback keeps full context and resumes revised synthesis',async t=>{
+ const root=temp(t),dest=path.join(root,'new'),src=path.join(root,'old');fs.mkdirSync(src);fs.mkdirSync(dest);
+ const mock=await mockServer(t),srv=await launch(t,{STUDIO_DATA:dest,PORT:'0'}),api=await client(srv.url);
+ for(const name of ['One','Two'])assert.equal((await api('providers','POST',{name,kind:'api',model:name,endpoint:mock.endpoint,key:'test-secret'})).status,200);
+ const oldPlan='V4 OLD PLAN '+('x'.repeat(3500))+' UNIQUE_END_OF_OLD_PLAN';
+ const old={id:'abc-321',title:'Old draft',brief:'Old request',status:'awaiting_approval',mode:'standard',lead:'One',members:['One','Two'],executionTeam:['One','Two'],draft:oldPlan,plan:'',step:3,messages:[{agent:'One',phase:'拟定方案',content:oldPlan},{agent:'Nick',phase:'发言',content:'Replace the old scope'},{agent:'One',phase:'回复 Nick',content:'New scope checklist'},{agent:'One',phase:'回复 Nick',content:'Acknowledged'}]};
+ const oldRecord=JSON.stringify(old);fs.writeFileSync(path.join(src,old.id+'.json'),oldRecord);
+ const migration=(await api('migration','POST',{source:src,stopped:true}));assert.equal(migration.status,200);
+ const loaded=(await api('tasks/'+old.id)).body;assert.equal(loaded.status,'waiting_user');assert.equal(loaded.planNeedsReview,true);assert.equal(loaded.meetingHold,true);
+ assert.equal(fs.readFileSync(path.join(src,old.id+'.json'),'utf8'),oldRecord);assert.equal(JSON.parse(fs.readFileSync(path.join(dest,old.id+'.json'),'utf8')).planNeedsReview,true);
+ const h=(await api('tasks/'+old.id+'/handoff?full=0')).body;assert.equal(h.needsDecision,true);assert(!h.text.includes('UNIQUE_END_OF_OLD_PLAN'));
+ assert.equal((await api('tasks/'+old.id+'/approve','POST',{plan:oldPlan})).status,409);
+ assert.equal((await api('tasks/'+old.id+'/handoff','POST',{decision:'Proceed with new scope',selectedMessages:[2]})).status,200);
+ const chosen=(await api('tasks/'+old.id+'/handoff?full=0')).body;assert.equal(chosen.needsDecision,false);assert(chosen.text.includes('New scope checklist'));
+ assert.equal((await api('tasks/'+old.id+'/message','POST',{target:'Two',text:'Explain the final part of the old draft'})).status,200);
+ await until(api,old.id,'waiting_user');assert(mock.calls.at(-1).prompt.includes('UNIQUE_END_OF_OLD_PLAN'));assert(mock.calls.at(-1).prompt.includes('STALE / UNAPPROVED'));
+ const n=mock.calls.length;assert.equal((await api('tasks/'+old.id+'/resume','POST',{})).status,200);await until(api,old.id,'awaiting_approval');
+ assert(mock.calls[n].prompt.includes('综合真实意见'));assert(mock.calls[n].prompt.includes('UNIQUE_END_OF_OLD_PLAN'));assert(!mock.calls[n+1].prompt.includes('UNIQUE_END_OF_OLD_PLAN')||!mock.calls[n+1].prompt.includes('当前保存方案（如有）：\\nSTALE'));
+});
+test('dev.3 UI: distinct import IDs and both bindings, no desktop override; confirmation guard',()=>{
+ for(const name of ['index.html','index.en.html']){
+  const html=fs.readFileSync(new URL('../public/'+name,import.meta.url),'utf8');const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
+  assert.equal(ids.filter(x=>x==='importData').length,1);assert.equal(ids.filter(x=>x==='importDataDesktop').length,1);assert(ids.includes('handoffWarning'));assert(ids.includes('migrationPortWarning'));
+ }
+ const script=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),provider=fs.readFileSync(new URL('../public/providers-ui.js',import.meta.url),'utf8');
+ assert(script.includes("$('importData').onclick"));assert(script.includes("$('importDataDesktop').onclick"));assert(!provider.includes("$('importData').onclick"));
+ assert(script.includes('if(handoffNeedsDecision)'));assert(script.includes('JSON.stringify(handoffSelection())!==handoffSavedKey'));
 });

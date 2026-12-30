@@ -1,4 +1,5 @@
 import http from 'node:http';
+import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -8,14 +9,14 @@ import {fileURLToPath} from 'node:url';
 import {registry,cliArgs,apiAnswer} from './providers.mjs';
 import {inventory,resolveAsset,assetContext,copySnapshot,upload,serveAsset} from './assets.mjs';
 import {acquireLock, defaultData, backupBeforeUpgrade} from './runtime.mjs';
-import {makeHandoff,currentPlan} from './handoff.mjs';
+import {makeHandoff,needsPlanReview,discussionContext as context,handoffNeedsDecision} from './handoff.mjs';
 import {migrateTasks} from './migration.mjs';
 const root=path.dirname(fileURLToPath(import.meta.url)), requestedPort=Number(process.env.PORT??8765);
 let port=requestedPort;
 const data=path.resolve(process.env.STUDIO_DATA || (fs.existsSync(path.join(root,'data')) ? path.join(root,'data') : defaultData()));
 const dataLock=acquireLock(data);
 process.on('exit',()=>dataLock.release());
-const VERSION='1.0.4-dev.2';
+const VERSION='1.0.4-dev.3';
 backupBeforeUpgrade(data,VERSION);
 const translations=JSON.parse(fs.readFileSync(path.join(root,'public/translations.json'),'utf8'));
 const languageFile=path.join(data,'ui-language.json');
@@ -47,14 +48,15 @@ function planStart(t){return t.mode==='single'?0:t.mode==='light'?1:2}
 function terminalStep(t){return {single:1,light:2,standard:5,deep:6}[t.mode]}
 const tasks=new Map(), running=new Map(), uploadingTasks=new Set();
 const clip=(s,n=14000)=>String(s??'').slice(0,n);
+function legacyPortBusy(){if(port===8765)return Promise.resolve(false);return new Promise(resolve=>{const socket=net.createConnection({host:'127.0.0.1',port:8765});let done=false;const finish=value=>{if(done)return;done=true;socket.destroy();resolve(value)};socket.setTimeout(350);socket.once('connect',()=>finish(true));socket.once('error',()=>finish(false));socket.once('timeout',()=>finish(false))})}
 function syncHandoff(t){const dir=path.join(data,'handoffs');fs.mkdirSync(dir,{recursive:true,mode:0o700});if(fs.lstatSync(dir).isSymbolicLink())throw Error('Unsafe handoff directory');const file=path.join(dir,t.id+'.md'),tmp=path.join(dir,t.id+'-'+crypto.randomUUID()+'.tmp');try{fs.writeFileSync(tmp,makeHandoff(t,{full:true,assets:inventory(t.workspace)}),{mode:0o600,flag:'wx'});fs.renameSync(tmp,file);return file}finally{fs.rmSync(tmp,{force:true})}}
 function save(t){const f=path.join(data,t.id+'.json');fs.writeFileSync(f+'.tmp',JSON.stringify(t,null,2));fs.renameSync(f+'.tmp',f);if(t.localHandoff)try{syncHandoff(t)}catch(e){console.warn('Local handoff update failed:',e.message)}}
-function loadSavedTasks(){for(const file of fs.readdirSync(data).filter(f=>/^[a-f0-9-]+\.json$/.test(f)))try{if(tasks.has(file.slice(0,-5)))continue;let t=initTask(JSON.parse(fs.readFileSync(path.join(data,file))));t.workspace=path.join(data,'workspaces',t.id);t.sandbox=path.join(data,'discussion',t.id);fs.mkdirSync(t.workspace,{recursive:true});fs.mkdirSync(t.sandbox,{recursive:true});if(['discussing','executing','producing','consulting'].includes(t.status)){t.interruptedPhase=t.status;if(['producing','consulting'].includes(t.status)){t.status=t.returnStatus||'waiting_user';t.runPhase=t.returnPhase||'discussing';t.interruptedPhase='';}else t.status='interrupted';for(const j of t.jobs||[])if(j.status==='running')j.status='interrupted';save(t)}tasks.set(t.id,t)}catch{}}
+function loadSavedTasks(){for(const file of fs.readdirSync(data).filter(f=>/^[a-f0-9-]+\.json$/.test(f)))try{if(tasks.has(file.slice(0,-5)))continue;let t=initTask(JSON.parse(fs.readFileSync(path.join(data,file))));const missingReview=typeof t.planNeedsReview!=='boolean';if(missingReview)t.planNeedsReview=needsPlanReview(t);if(t.planNeedsReview&&t.status==='awaiting_approval'){t.status='waiting_user';t.step=planStart(t);t.meetingHold=true;}t.workspace=path.join(data,'workspaces',t.id);t.sandbox=path.join(data,'discussion',t.id);fs.mkdirSync(t.workspace,{recursive:true});fs.mkdirSync(t.sandbox,{recursive:true});if(['discussing','executing','producing','consulting'].includes(t.status)){t.interruptedPhase=t.status;if(['producing','consulting'].includes(t.status)){t.status=t.returnStatus||'waiting_user';t.runPhase=t.returnPhase||'discussing';t.interruptedPhase='';}else t.status='interrupted';for(const j of t.jobs||[])if(j.status==='running')j.status='interrupted';save(t)}else if(missingReview||t.planNeedsReview&&t.status==='waiting_user')save(t);tasks.set(t.id,t)}catch{}}
 loadSavedTasks();
 function log(t,agent,phase,content){t.messages.push({agent,phase,content:String(content??''),time:new Date().toISOString()});save(t)}
 function set(t,status){t.status=status;save(t)}
 function abortRun(id){const r=running.get(id);if(r){r.cancelled=true;for(const c of r.controllers||[])c.abort();for(const p of r.children){if(!p.pid)continue;try{process.kill(-p.pid,'SIGTERM')}catch{try{p.kill()}catch{}}setTimeout(()=>{if(p.exitCode===null&&p.signalCode===null)try{process.kill(-p.pid,'SIGKILL')}catch{try{p.kill('SIGKILL')}catch{}}},450).unref()}}}
-function context(t){const user=t.messages.filter(m=>m.agent==='User'||m.agent==='Nick');const other=t.messages.filter(m=>!['System','User','Nick'].includes(m.agent));const recent=other.slice(-Math.max(6,t.members.length*2)).map(m=>m.agent+' / '+m.phase+'\n'+clip(m.content,2400)).join('\n\n');return '全部用户原话（不得遗漏）：\n'+user.map(m=>m.phase+'\n'+m.content).join('\n\n')+'\n当前保存方案（如有）：\n'+(currentPlan(t).text||'(no current plan; earlier plans are historical)')+'\n未决问题：\n'+(t.questions||[]).map(q=>q.agent+': '+q.text).join('\n')+'\n近期模型意见（完整记录仍保留）：\n'+recent.slice(-18000)}
+
 function invoke(t,agent,prompt,write=false){
  const r=running.get(t.id);if(!r||r.cancelled)return Promise.reject(new Error('已停止'));
  const provider=providers.all.get(agent);if(!provider?.enabled)return Promise.reject(new Error(agent+' 未启用'));
@@ -159,7 +161,7 @@ function discuss(t){initDiscussion(t);return group(t,'discussing',async()=>{
   }else if(t.step===2){
    t.planNeedsReview=true;t.draft=await talk(t,t.lead,'拟定方案',base(t,t.lead)+'\n综合真实意见与用户最新补充，拟定可批准计划：目标、验收标准、各成员交付物（依各成员实际能力分配，明确数量和文件路径）、顺序（'+taskOrder(t).join('→')+'）、依赖、文件边界、分歧与风险。不要声称全员同意。\n'+common);t.planNeedsReview=Boolean(t.pending?.length);t.plan='';
   }else if(t.step===3){
-   await round(t,advisors(t),'方案确认',a=>base(t,a)+'\n审议拟定方案并回应同意、保留意见或要求修改；不修改文件。\n'+clip(t.draft||t.plan,16000)+'\n'+common);
+   await round(t,advisors(t),'方案确认',a=>base(t,a)+'\n审议拟定方案并回应同意、保留意见或要求修改；不修改文件。\n'+common);
   }else if(t.mode==='deep'&&t.step===4){
    await round(t,team(t),'第二轮质疑',a=>base(t,a)+'\n提出可验证的反例、风险和验收缺口；不要重复此前评议。不修改文件。\n'+common);
   }else if(t.step===terminalStep(t)-1){
@@ -237,7 +239,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(p==='/api/providers'&&req.method==='GET')return json(res,200,providers.list());
   if(p==='/api/providers'&&req.method==='POST'){if(running.size)return json(res,409,{error:'请等待任务结束'});try{return json(res,200,providers.update(await body(req)))}catch(e){return json(res,400,{error:e.message})}}
-  if(p==='/api/migration'&&req.method==='GET'){const candidates=[path.join(os.homedir(),'Documents','AI-Collaboration-Studio','data'),path.join(os.homedir(),'Downloads','AI-Collaboration-Studio-Local-Preview','data')].filter(p=>p!==data&&fs.existsSync(p)&&fs.statSync(p).isDirectory());return json(res,200,{candidates,hasTasks:tasks.size>0,destination:data})}
+  if(p==='/api/migration'&&req.method==='GET'){const candidates=[path.join(os.homedir(),'Documents','AI-Collaboration-Studio','data'),path.join(os.homedir(),'Downloads','AI-Collaboration-Studio-Local-Preview','data')].filter(p=>p!==data&&fs.existsSync(p)&&fs.statSync(p).isDirectory());return json(res,200,{candidates,hasTasks:tasks.size>0,destination:data,legacyPortBusy:await legacyPortBusy()})}
   if(p==='/api/migration'&&req.method==='POST'){const b=await body(req);if(b.stopped!==true)return json(res,400,{error:'Confirm that the old Studio is fully stopped and the data is backed up.'});if(running.size||uploadingTasks.size)return json(res,409,{error:'Stop current operations before importing.'});if(typeof b.source!=='string'||!path.isAbsolute(b.source.trim()))return json(res,400,{error:'Choose the absolute path to an old data folder.'});try{const result=migrateTasks(b.source.trim(),data);loadSavedTasks();return json(res,200,result)}catch(e){return json(res,400,{error:e.message})}}
   if(p==='/api/tasks'&&req.method==='GET')return json(res,200,[...tasks.values()].reverse());
   if(p==='/api/tasks'&&req.method==='POST'){
@@ -250,11 +252,11 @@ const server=http.createServer(async(req,res)=>{
    const title=String(b.title||'').trim();if(title.length>100)return json(res,400,{error:'任务名称最多100字'});
    const perm=permissions(b.permissions);if(direct&&!supports(lead,perm))return json(res,400,{error:'所选主执行者不支持该原生媒体类别'});
    const id=crypto.randomUUID(),workspace=path.join(data,'workspaces',id),sandbox=path.join(data,'discussion',id);fs.mkdirSync(workspace,{recursive:true});fs.mkdirSync(sandbox,{recursive:true});
-   const t=initTask({id,title,brief,mode,lead,direct,language:uiLanguage,members:[...required],executionTeam:[...required],permissions:perm,discussionLimit:Math.max(100,Math.min(1000,Number(b.discussionLimit)||200)),workspace,sandbox,status:'new',active:'',plan:'',step:0,pending:[],questions:[],pauseRequested:false,messages:[],createdAt:new Date().toISOString()});tasks.set(id,t);save(t);if(b.start!==false)startTask(t);return json(res,201,t)
+   const t=initTask({id,title,brief,mode,lead,direct,language:uiLanguage,members:[...required],executionTeam:[...required],permissions:perm,discussionLimit:Math.max(100,Math.min(1000,Number(b.discussionLimit)||200)),workspace,sandbox,status:'new',active:'',plan:'',planNeedsReview:false,step:0,pending:[],questions:[],pauseRequested:false,messages:[],createdAt:new Date().toISOString()});tasks.set(id,t);save(t);if(b.start!==false)startTask(t);return json(res,201,t)
   }
   const match=p.match(/^\/api\/tasks\/([a-f0-9-]+)(?:\/(approve|stop|files|revise|message|pause|resume|assets|upload|start|produce|rename|invite|handoff|retry))?$/);
   if(match){const t=tasks.get(match[1]);if(!t)return json(res,404,{error:'任务不存在'});const act=match[2];if(!act&&req.method==='GET')return json(res,200,t);
-   if(act==='handoff'&&req.method==='GET'){let localPath=null,syncError=null;if(t.localHandoff)try{localPath=syncHandoff(t)}catch(e){syncError=e.message}return json(res,200,{text:makeHandoff(t,{full:u.searchParams.get('full')!=='0',assets:inventory(t.workspace)}),localPath,syncError})}
+   if(act==='handoff'&&req.method==='GET'){let localPath=null,syncError=null;if(t.localHandoff)try{localPath=syncHandoff(t)}catch(e){syncError=e.message}return json(res,200,{text:makeHandoff(t,{full:u.searchParams.get('full')!=='0',assets:inventory(t.workspace)}),localPath,syncError,needsDecision:handoffNeedsDecision(t)})}
    if(act==='handoff'&&req.method==='POST'){const b=await body(req);if(b.localSync===true){const localPath=syncHandoff(t);t.localHandoff=true;save(t);return json(res,200,{ok:true,localPath})}if(b.decision!==undefined||b.selectedMessages!==undefined){if(typeof b.decision!=='string'||b.decision.length>40000||!Array.isArray(b.selectedMessages)||b.selectedMessages.length>30||b.selectedMessages.some(i=>!Number.isInteger(i)||i<0||i>=t.messages.length))return json(res,400,{error:'Invalid decision or selected messages'});t.handoffDecision=b.decision.trim();t.handoffSelected=[...new Set(b.selectedMessages)];save(t);return json(res,200,{ok:true})}return json(res,400,{error:'Invalid handoff action'})}
    if(act==='rename'&&req.method==='POST'){const b=await body(req),title=String(b.title||'').trim();if(!title||title.length>100)return json(res,400,{error:'请输入1–100字任务名称'});t.title=title;save(t);return json(res,200,{ok:true,title})}
    if(act==='files'&&req.method==='GET')return json(res,200,inventory(t.workspace).map(f=>f.path));
@@ -303,7 +305,7 @@ const server=http.createServer(async(req,res)=>{
    if(req.method==='POST'&&act==='resume'){
     if(!['waiting_user','interrupted','failed','stopped'].includes(t.status)||running.size||uploadingTasks.has(t.id)||t.interruptedPhase==='executing'||t.runPhase==='executing')return json(res,409,{error:'当前无法恢复讨论'});
     initDiscussion(t);if(t.questions.length){log(t,'User','用户决定','暂不回答剩余问题，请以明确假设继续讨论。');t.questions=[]}
-    t.pauseRequested=false;t.meetingHold=false;if(t.step>=terminalStep(t)||t.planNeedsReview&&t.step>=terminalStep(t)-1)t.step=terminalStep(t)-1;save(t);discuss(t);return json(res,200,{ok:true})
+    t.pauseRequested=false;t.meetingHold=false;if(t.planNeedsReview&&t.step>planStart(t)){t.step=planStart(t);for(const key of Object.keys(t.roundCheckpoints||{}))if(/^(方案确认|第二轮质疑):/.test(key))delete t.roundCheckpoints[key]}else if(t.step>=terminalStep(t))t.step=terminalStep(t)-1;save(t);discuss(t);return json(res,200,{ok:true})
    }
    if(req.method==='POST'&&['message','revise'].includes(act)){
     const b=await body(req);
