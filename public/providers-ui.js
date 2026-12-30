@@ -1,3 +1,20 @@
+// Provider API presets are editable examples, not bundled accounts or credentials.
+const apiPresets={
+ doubao:{name:'Doubao',endpoint:'https://ark.cn-beijing.volces.com/api/v3',model:'doubao-seed-2-2-turbo-261215'},
+ 'kimi-cn':{name:'Kimi',endpoint:'https://api.moonshot.cn/v1',model:'kimi-k3.1-pro'},
+ 'kimi-global':{name:'Kimi International',endpoint:'https://api.moonshot.ai/v1',model:'kimi-k3.1-pro'},
+ deepseek:{name:'DeepSeek',endpoint:'https://api.deepseek.com',model:'deepseek-flash'},
+ qwen:{name:'Qwen',endpoint:'https://dashscope.aliyuncs.com/compatible-mode/v1',model:'qwen-plus'},
+ glm:{name:'GLM',endpoint:'https://open.bigmodel.cn/api/paas/v4',model:''}
+};
+function selectApiPreset(){
+ const p=apiPresets[$('providerPreset').value];if(!p)return;
+ // Do not overwrite an existing provider or silently switch its endpoint/key.
+ const existing=services.find(s=>s.name===p.name);
+ if(existing){$('providerName').value=existing.name;$('providerKind').value=existing.kind;$('providerEndpoint').value=existing.endpoint||'';$('providerModel').value=existing.model||'';$('providerCommand').value=existing.command||'';$('providerArgs').value=JSON.stringify(existing.args||['{prompt}']);$('providerRole').value=existing.role||''}
+ else{$('providerName').value=p.name;$('providerKind').value='api';$('providerEndpoint').value=p.endpoint;$('providerModel').value=p.model;$('providerRole').value='';}
+ $('providerKey').value='';$('clearKey').checked=false;providerKindUI();$('providerKey').focus();
+}
 let services=[],teamSelection=new Set(),teamInitialized=false;
 function availableNames(){return services.filter(s=>s.enabled&&s.installed).map(s=>s.name)}
 function hasMedia(name,kind){return !!services.find(s=>s.name===name)?.media?.includes(kind)}
@@ -8,7 +25,7 @@ function refreshProductionAgents(){const select=$('productionAgent'),old=select.
 function button(label,fn){const b=el('button',label,'light');b.type='button';b.onclick=async()=>{try{await fn()}catch(e){$('serviceFeedback').textContent=e.message}};return b}
 function renderServices(){const box=$('serviceList');box.replaceChildren();for(const s of services){const row=el('div','','service-row'),label=el('div',s.name);label.append(el('small',(s.kind==='api'?tr('API · 文本'):s.installed?tr('CLI · 已检测'):tr('CLI · 未检测'))+' · '+(s.enabled?tr('已启用'):tr('已停用')),'muted'),el('small',tr(s.role||''),'muted'));const actions=el('div','','service-actions');
  actions.append(button(s.enabled?tr('停用'):tr('启用'),async()=>{await api('providers','POST',{...s,enabled:!s.enabled});await connections()}));
- actions.append(button(tr('配置'),()=>{ $('providerName').value=s.name;$('providerKind').value=s.kind;$('providerRole').value=s.role||'';$('providerEndpoint').value=s.endpoint||'';$('providerModel').value=s.model||'';$('providerCommand').value=s.command||'';$('providerArgs').value=JSON.stringify(s.args||['{prompt}']);$('providerKey').value='';$('clearKey').checked=false;providerKindUI();$('providerName').focus()}));
+ actions.append(button(tr('配置'),()=>{ $('providerPreset').value='';$('providerName').value=s.name;$('providerKind').value=s.kind;$('providerRole').value=s.role||'';$('providerEndpoint').value=s.endpoint||'';$('providerModel').value=s.model||'';$('providerCommand').value=s.command||'';$('providerArgs').value=JSON.stringify(s.args||['{prompt}']);$('providerKey').value='';$('clearKey').checked=false;providerKindUI();$('providerName').focus()}));
  if(s.enabled&&s.installed)actions.append(button(tr('测试连接'),async()=>{if(!confirm(tr('调用 ')+s.name+tr(' 进行一次最小文本测试，可能消耗额度。继续？')))return;$('serviceFeedback').textContent=tr('正在测试 ')+s.name+'…';const result=await api('providers/test','POST',{name:s.name});$('serviceFeedback').textContent=s.name+tr(' 已成功返回：')+result.reply}));
  if(s.docs)actions.append(button(tr('官方安装说明'),()=>window.studioDesktop?window.studioDesktop.docs(s.preset):window.open(s.docs,'_blank','noopener,noreferrer')));
  if(window.studioDesktop&&s.preset){actions.append(button(tr('安装 / 更新'),()=>startTerminal(s.preset,'install')),button(tr('登录 / 授权'),()=>startTerminal(s.preset,'login')))}
@@ -17,6 +34,7 @@ function providerKindUI(){const apiMode=$('providerKind').value==='api';$('apiFi
 let terminal;
 async function startTerminal(preset,kind){$('desktopTerminal').hidden=false;if(!terminal){terminal=new window.Terminal({convertEol:false,fontSize:13,rows:19,theme:{background:'#182729'}});terminal.open($('terminalSurface'));terminal.onData(x=>window.studioDesktop.terminalInput(x));window.studioDesktop.onTerminal(x=>terminal.write(x))}terminal.clear();await window.studioDesktop.terminalStart(preset,kind);terminal.focus()}
 function bindProviders(){
+ $('providerPreset').onchange=selectApiPreset;
  $('manageServices').onclick=()=>{$('servicesDialog').showModal();connections()};$('closeServices').onclick=()=>{$('servicesDialog').close()};$('providerKind').onchange=providerKindUI;
  $('providerForm').onsubmit=async e=>{e.preventDefault();try{const kind=$('providerKind').value,b={name:$('providerName').value,kind,role:$('providerRole').value,enabled:true};if(kind==='api')Object.assign(b,{endpoint:$('providerEndpoint').value,model:$('providerModel').value,key:$('providerKey').value,clearKey:$('clearKey').checked});else Object.assign(b,{command:$('providerCommand').value,args:JSON.parse($('providerArgs').value)});await api('providers','POST',b);$('providerKey').value='';$('serviceFeedback').textContent=tr('已保存；连接可用性仍需实际测试。');await connections()}catch(e){$('serviceFeedback').textContent=e.message}};
  if(window.studioDesktop){$('desktopTools').hidden=false;$('terminalStop').onclick=()=>window.studioDesktop.terminalStop();$('importData').onclick=async()=>{try{await window.studioDesktop.importData()}catch(e){notify(e.message)}};$('releasePage').onclick=()=>window.studioDesktop.releases()}

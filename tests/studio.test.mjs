@@ -14,6 +14,7 @@ test('real HTTP flow: provider registry, selected two-member team, solo API, ren
  const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,STUDIO_DATA:dir,PORT:'0'},stdio:['ignore','pipe','pipe']});t.after(()=>child.kill());
  const [chunk]=await once(child.stdout,'data');const base=String(chunk).match(/http:\/\/127\.0\.0\.1:\d+/)[0];const html=await (await fetch(base)).text();const token=html.match(/name="studio-token" content="([^"]+)"/)[1];
  async function api(p,method='GET',data){const r=await fetch(base+'/api/'+p,{method,headers:{'X-Studio-Token':token,'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined});return {status:r.status,body:await r.json()}}
+ assert.equal((await api('version')).body.version,'1.0.0');assert.match(html,/value="doubao"/);assert.match(html,/value="kimi-cn"/);assert.match(html,/value="deepseek"/);assert.match(html,/value="qwen"/);assert.match(html,/value="glm"/);assert.equal((await fetch(base+'/app-icon.svg')).headers.get('content-type'),'image/svg+xml');
  assert.match(html,/<html lang="en">/);assert.match(html,/Choose how to collaborate/);assert.equal((await api('language','GET')).body.language,'en');assert.equal((await api('language','POST',{language:'zh'})).status,200);assert.match(await (await fetch(base)).text(),/<html lang="zh-CN">/);assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'ui-language.json'))).language,'zh');assert.equal((await api('language','POST',{language:'en'})).status,200);assert.match(await (await fetch(base)).text(),/<html lang="en">/);
  const endpoint='http://127.0.0.1:'+mock.address().port+'/v1';
  for(const name of ['One','Two','Three'])assert.equal((await api('providers','POST',{name,kind:'api',model:name,endpoint,key:'test-secret-'+name})).status,200);
@@ -29,4 +30,24 @@ test('real HTTP flow: provider registry, selected two-member team, solo API, ren
  const direct=await api('tasks','POST',{brief:'solo',mode:'single',lead:'Three',direct:true});assert.equal(direct.status,201);await wait(direct.body.id,'completed');assert.equal(calls.at(-1).model,'Three');
  assert.equal((await api('tasks','POST',{brief:'media',mode:'single',lead:'Three',direct:true,permissions:{image:true}})).status,400);
  assert.equal((await fetch(base+'/api/providers')).status,403);
+});
+
+test('provider presets populate editable fields and preserve configured services',async()=>{
+ const vm=await import('node:vm');
+ const fields=new Map();
+ const field=id=>{if(!fields.has(id))fields.set(id,{value:'',checked:false,hidden:false,focus(){}});return fields.get(id)};
+ const context=vm.createContext({$:field});
+ vm.runInContext(fs.readFileSync('public/providers-ui.js','utf8'),context);
+ field('providerPreset').value='doubao';
+ vm.runInContext('selectApiPreset()',context);
+ assert.equal(field('providerName').value,'Doubao');
+ assert.equal(field('providerKind').value,'api');
+ assert.equal(field('providerEndpoint').value,'https://ark.cn-beijing.volces.com/api/v3');
+ assert.equal(field('providerKey').value,'');
+ field('providerPreset').value='deepseek';field('providerKey').value='unsubmitted-key';
+ vm.runInContext('services=[{name:"DeepSeek",kind:"api",endpoint:"https://api.deepseek.com",model:"custom-model",role:"Reviewer",hasKey:true}];selectApiPreset()',context);
+ assert.equal(field('providerModel').value,'custom-model');
+ assert.equal(field('providerKey').value,'');
+ assert.equal(field('providerRole').value,'Reviewer');
+ assert.equal(field('clearKey').checked,false);
 });

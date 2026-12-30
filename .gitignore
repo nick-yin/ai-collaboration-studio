@@ -9,3 +9,5 @@ data/
 *.pfx
 .DS_Store
 *.log
+
+build-assets/app-icon.png

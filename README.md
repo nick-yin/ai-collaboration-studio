@@ -1,6 +1,6 @@
 # AI Collaboration Studio
 
-A local-first workspace for coordinating multiple independent AI providers, from requirements and debate to approved implementation and review. **V5.0.1 is an experimental desktop beta, not yet a signed public installer.**
+A local-first workspace for coordinating multiple independent AI providers, from requirements and debate to approved implementation and review. **Version 1.0.0 — unsigned desktop release candidate; real-device validation is still required.**
 
 [中文说明](README.zh-CN.md) · [Releases](https://github.com/nick-yin/ai-collaboration-studio/releases)
 
@@ -11,7 +11,7 @@ A local-first workspace for coordinating multiple independent AI providers, from
 - Let members analyze independently, critique real replies, ask user questions, wait for approval and collaborate on actual files. Invite additional members for review without changing the approved execution team.
 - Share attachments, rename tasks, see run status and preview or download real outputs.
 - Built-in CLI adapters: Codex, Claude Code, Muse Code, optional Gemini CLI. Their versions, account permissions, media tools and sandbox behavior depend on the installed vendor tools. Custom CLI adapters use an executable and JSON argument array containing `{prompt}`.
-- Add OpenAI-compatible text endpoints (e.g. DeepSeek or Ollama, using the provider's own URL and model ID). Text endpoints save responses as Markdown during implementation; they cannot access binary attachments, operate the computer, execute code or generate media through this adapter.
+- One-click editable API presets for Doubao (Volcengine Ark), Kimi (China and international), DeepSeek, Qwen, and GLM. Supply your own API key and confirm your account’s supported model ID and regional endpoint (GLM model ID is intentionally blank). API usage is billed by the provider, separately from consumer subscriptions. Add other OpenAI-compatible text endpoints, including Ollama. Text endpoints save responses as Markdown during implementation; they cannot access binary attachments, operate the computer, execute code or generate media through this adapter.
 
 ## Install (desktop beta)
 

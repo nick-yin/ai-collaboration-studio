@@ -11,7 +11,7 @@ const root=path.dirname(fileURLToPath(import.meta.url)), requestedPort=Number(pr
 let port=requestedPort;
 const data=path.resolve(process.env.STUDIO_DATA||path.join(root,'data'));
 fs.mkdirSync(data,{recursive:true});
-const VERSION='5.0.1';
+const VERSION='1.0.0';
 const translations=JSON.parse(fs.readFileSync(path.join(root,'public/translations.json'),'utf8'));
 const languageFile=path.join(data,'ui-language.json');
 let uiLanguage='en';try{if(JSON.parse(fs.readFileSync(languageFile,'utf8')).language==='zh')uiLanguage='zh'}catch{}
@@ -201,6 +201,7 @@ const server=http.createServer(async(req,res)=>{
   if(p==='/vendor/xterm.js'||p==='/vendor/xterm.css'){const f=path.join(root,'node_modules/@xterm/xterm',p.endsWith('.js')?'lib/xterm.js':'css/xterm.css');if(!fs.existsSync(f))return json(res,404,{error:'desktop dependency unavailable'});res.writeHead(200,{'Content-Type':p.endsWith('.js')?'text/javascript':'text/css'});return res.end(fs.readFileSync(f))}
   if(p==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(fs.readFileSync(path.join(root,uiLanguage==='zh'?'public/index.html':'public/index.en.html'),'utf8').replace('__LANG__',uiLanguage==='zh'?'zh-CN':'en').replace('__TOKEN__',token).replace('<!--desktop-assets-->',process.env.STUDIO_DESKTOP==='1'?'<link rel="stylesheet" href="/vendor/xterm.css"><script src="/vendor/xterm.js"></script>':''))}
   if(p==='/locale.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'});return res.end('window.uiLanguage='+JSON.stringify(uiLanguage)+';window.uiTranslations='+JSON.stringify(translations)+';window.tr=function(s){return window.uiLanguage==="zh"?s:window.uiTranslations[s]??s};')}
+  if(p==='/app-icon.svg'){res.writeHead(200,{'Content-Type':'image/svg+xml','Cache-Control':'no-store'});return res.end(fs.readFileSync(path.join(root,'public/app-icon.svg')))}
   if(['/style.css','/app.js','/studio-assets.js','/providers-ui.js'].includes(p)){res.writeHead(200,{'Content-Type':p.endsWith('.css')?'text/css':'text/javascript','Cache-Control':'no-store'});return res.end(fs.readFileSync(path.join(root,'public',p.slice(1))))}
   const assetMatch=p.match(/^\/api\/tasks\/([a-f0-9-]+)\/asset$/);
   if(assetMatch&&(req.method==='GET'||req.method==='HEAD')){if(u.searchParams.get('key')!==token&&req.headers['x-studio-token']!==token)return json(res,403,{error:'无效会话'});let t=tasks.get(assetMatch[1]);if(!t)return json(res,404,{error:'任务不存在'});return serveAsset(req,res,t.workspace,u.searchParams.get('path'),u.searchParams.get('download')==='1')}

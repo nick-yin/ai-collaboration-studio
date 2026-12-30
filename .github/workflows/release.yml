@@ -27,6 +27,7 @@ jobs:
       - run: npm ci
       - run: npx install-electron
       - run: npm test
+      - run: npm run prepare:icon
       - run: npx electron-builder --mac dmg --${{ matrix.arch }} --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -46,7 +47,7 @@ jobs:
           path: packages
       - run: |
           tag="$GITHUB_REF_NAME"
-          if [ "$tag" = main ]; then tag=v5.0.1-beta.1; fi
+          if [ "$tag" = main ]; then tag=v1.0.0; fi
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Release already exists"; exit 0; fi
           gh release create "$tag" packages/*/*.dmg --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes --prerelease
         env:
