@@ -11,7 +11,7 @@ const root=path.dirname(fileURLToPath(import.meta.url)), requestedPort=Number(pr
 let port=requestedPort;
 const data=path.resolve(process.env.STUDIO_DATA||path.join(root,'data'));
 fs.mkdirSync(data,{recursive:true});
-const VERSION='1.0.2';
+const VERSION='1.0.3';
 const translations=JSON.parse(fs.readFileSync(path.join(root,'public/translations.json'),'utf8'));
 const languageFile=path.join(data,'ui-language.json');
 let uiLanguage='en';try{if(JSON.parse(fs.readFileSync(languageFile,'utf8')).language==='zh')uiLanguage='zh'}catch{}
