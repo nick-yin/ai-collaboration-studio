@@ -1,6 +1,6 @@
 # AI Collaboration Studio
 
-A local-first workspace for coordinating multiple independent AI providers, from requirements and debate to approved implementation and review. **Version 1.0.0 — unsigned desktop release candidate; real-device validation is still required.**
+A local-first workspace for coordinating multiple independent AI providers, from requirements and debate to approved implementation and review. **Version 1.0.1 — ad-hoc signed desktop release candidate; real-device validation is still required.**
 
 [中文说明](README.zh-CN.md) · [Releases](https://github.com/nick-yin/ai-collaboration-studio/releases)
 
@@ -15,7 +15,7 @@ A local-first workspace for coordinating multiple independent AI providers, from
 
 ## Install (desktop beta)
 
-Once a DMG is available in Releases, download the build for your Mac architecture, open it, drag the app into Applications, and launch it. Builds are initially unsigned/unnotarized; macOS may warn or block them. Do not disable system security. A signed/notarized installer will require a maintainer's Apple signing credentials.
+Once a DMG is available in Releases, download the build for your Mac architecture, open it, drag the app into Applications, and launch it. Version 1.0.1 uses an ad-hoc integrity signature verified during CI; it is not Developer ID-signed or notarized. macOS may still block a download. Do not disable system security. If macOS reports damage, do not run that copy; report it. A trusted public installer requires a Developer ID certificate and notarization.
 
 Open **AI services**. Enable the tools you need, install or update supported CLI packages, and complete each provider's login flow in the embedded console or official browser. Existing compatible CLI installations can be reused. Muse uses its official macOS installer through the same embedded console. A configured endpoint or installed CLI is not proof of authentication; use the explicit Test Connection button (one real minimal model request) or a small solo task. Your subscriptions, API usage and charges are separate.
 
@@ -31,7 +31,7 @@ To build:
 ```sh
 npm run dist:mac
 ```
-The supplied GitHub Actions workflow builds unsigned macOS installers. Windows/Linux build targets are present but unsupported/unverified in this beta. Native terminal dependency may require platform build tools. English is the default interface language on first launch. Switch to 简体中文 using the language menu; the preference is saved locally.
+The supplied GitHub Actions workflow builds ad-hoc signed, unnotarized macOS installers. Windows/Linux build targets are present but unsupported/unverified in this beta. Native terminal dependency may require platform build tools. English is the default interface language on first launch. Switch to 简体中文 using the language menu; the preference is saved locally.
 
 Browser-only compatibility mode (Node 20+): double-click `Start Studio.command` on macOS or run `node server.mjs` and open http://127.0.0.1:8765. Browser mode needs locally installed CLIs and cannot launch the embedded setup console.
 
